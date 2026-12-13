@@ -481,5 +481,55 @@
   },
   "licensesTitle": "Open source licenses",
   "aboutTitle": "About the data",
-  "aboutBody": "Files are downloaded anonymously from the public GitHub REST API (api.github.com), only after you choose them. They stay on this device together with your cards, ratings and notes. The app does not use an account, does not send your data anywhere else and never runs downloaded code. The code belongs to its authors: check the license shown in each project before reusing it."
+  "aboutBody": "Files are downloaded anonymously from the public GitHub REST API (api.github.com), only after you choose them. They stay on this device together with your cards, ratings and notes. The app does not use an account, does not send your data anywhere else and never runs downloaded code. The code belongs to its authors: check the license shown in each project before reusing it.",
+  "folderMap": "Folder map",
+  "folderMapPartial": "Only a part of the tree was listed for this version.",
+  "addToStudy": "Add to study",
+  "dependencies": "Dependencies",
+  "importsUnsupported": "Imports of this language are not recognised. The file can still be studied as text.",
+  "importsCount": "{count, plural, =0{Imports} =1{Imports (1)} other{Imports ({count})}}",
+  "@importsCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "noImports": "No imports found.",
+  "importedBy": "{count, plural, =0{Imported by} other{Imported by ({count})}}",
+  "@importedBy": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "importedByNote": "{count, plural, =0{Only files stored on this device are searched. There are no other stored files yet.} =1{Searched 1 other stored file.} other{Searched {count} other stored files.}}",
+  "@importedByNote": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "lineNumber": "line {line}",
+  "@lineNumber": {
+    "placeholders": {
+      "line": {
+        "type": "int"
+      }
+    }
+  },
+  "importInternal": "file in this project",
+  "importExternal": "package or library",
+  "importUnresolved": "not found in this version",
+  "importCycle": "imports this file back",
+  "graphTruncated": "Showing the first {count} files.",
+  "@graphTruncated": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  }
 }

@@ -15,6 +15,8 @@ import '../../study/application/providers.dart';
 import '../../study/ui/project_study_panel.dart';
 import 'file_picker_screen.dart';
 import 'import_flow.dart';
+import '../../structure/ui/import_graph_screen.dart';
+import '../../structure/ui/folder_map_screen.dart';
 
 class ProjectScreen extends ConsumerWidget {
   const ProjectScreen({super.key, required this.repoId});
@@ -40,6 +42,16 @@ class ProjectScreen extends ConsumerWidget {
       appBar: AppBar(
         title: Text(repo.name),
         actions: [
+          IconButton(
+            key: const ValueKey('folder-map'),
+            tooltip: t.folderMap,
+            icon: const Icon(Icons.account_tree_outlined),
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => FolderMapScreen(repoId: repo.repoId),
+              ),
+            ),
+          ),
           PopupMenuButton<String>(
             key: const ValueKey('project-menu'),
             onSelected: (value) {
@@ -57,7 +69,7 @@ class ProjectScreen extends ConsumerWidget {
               key: const ValueKey('add-files'),
               icon: const Icon(Icons.add),
               label: Text(t.addFiles),
-              onPressed: () => _addFiles(context, ref, repo, files),
+              onPressed: () => openAddFiles(context, ref, repo),
             ),
       body: SafeArea(
         child: Center(
@@ -80,37 +92,6 @@ class ProjectScreen extends ConsumerWidget {
               ],
             ),
           ),
-        ),
-      ),
-    );
-  }
-
-  Future<void> _addFiles(
-    BuildContext context,
-    WidgetRef ref,
-    Repository repo,
-    List<StudyFileView> files,
-  ) async {
-    final library = ref.read(libraryProvider);
-    final active = repo.activeCommit;
-    final snapshot = active == null
-        ? null
-        : await library.snapshot(repo.repoId, active);
-    if (!context.mounted) return;
-    final metadata = metadataFromRow(repo);
-    await Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => FilePickerScreen(
-          repo: metadata.repoRef,
-          metadata: metadata,
-          head: snapshot == null
-              ? null
-              : RepoHead(
-                  commitSha: snapshot.commitSha,
-                  treeSha: snapshot.treeSha,
-                ),
-          alreadyDownloaded: {for (final f in files) f.path},
-          onDownload: importAction(ref, metadata),
         ),
       ),
     );
@@ -257,30 +238,7 @@ class _StudyFileTile extends ConsumerWidget {
       ),
       onTap: !file.available
           ? null
-          : () async {
-              final text = await ref
-                  .read(libraryProvider)
-                  .sourceText(repo.repoId, file.blobSha!);
-              if (text == null || !context.mounted) return;
-              await Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => SourceViewerScreen(
-                    title: file.path.split('/').last,
-                    subtitle:
-                        '${repo.owner}/${repo.name} • ${shortSha(repo.activeCommit ?? '')}',
-                    lines: splitLines(text),
-                    onCreateCards: (start, end) => ref
-                        .read(cardRepositoryProvider)
-                        .addManualCards(
-                          repoId: repo.repoId,
-                          path: file.path,
-                          startLine: start,
-                          endLine: end,
-                        ),
-                  ),
-                ),
-              );
-            },
+          : () => openStudyFile(context, ref, repo, file.path),
       trailing: PopupMenuButton<String>(
         tooltip: t.moreActions,
         onSelected: (value) async {
@@ -331,4 +289,90 @@ class _StudyFileTile extends ConsumerWidget {
       ),
     );
   }
+}
+
+/// Opens the file picker on the stored version of [repo].
+Future<void> openAddFiles(
+  BuildContext context,
+  WidgetRef ref,
+  Repository repo, {
+  String? preselect,
+}) async {
+  final library = ref.read(libraryProvider);
+  final files = await library.studyFiles(repo.repoId);
+  final active = repo.activeCommit;
+  final snapshot = active == null
+      ? null
+      : await library.snapshot(repo.repoId, active);
+  if (!context.mounted) return;
+  final metadata = metadataFromRow(repo);
+  await Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) => FilePickerScreen(
+        repo: metadata.repoRef,
+        metadata: metadata,
+        head: snapshot == null
+            ? null
+            : RepoHead(
+                commitSha: snapshot.commitSha,
+                treeSha: snapshot.treeSha,
+              ),
+        alreadyDownloaded: {for (final f in files) f.path},
+        onDownload: importAction(ref, metadata),
+        preselect: preselect,
+      ),
+    ),
+  );
+}
+
+/// Opens a stored file with actions for cards and dependencies.
+Future<void> openStudyFile(
+  BuildContext context,
+  WidgetRef ref,
+  Repository repo,
+  String path, {
+  int? line,
+}) async {
+  final library = ref.read(libraryProvider);
+  final commit = repo.activeCommit;
+  if (commit == null) return;
+  final entries = await library.entries(repo.repoId, commit);
+  final blob = entries.where((e) => e.path == path).firstOrNull?.blobSha;
+  final text = blob == null
+      ? null
+      : await library.sourceText(repo.repoId, blob);
+  if (text == null || !context.mounted) return;
+  final t = Strings.of(context)!;
+  await Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) => SourceViewerScreen(
+        title: path.split('/').last,
+        subtitle: '${repo.owner}/${repo.name} • ${shortSha(commit)}',
+        lines: splitLines(text),
+        initialLine: line,
+        highlight: line == null ? null : (line, line),
+        actions: [
+          IconButton(
+            key: const ValueKey('show-imports'),
+            tooltip: t.dependencies,
+            icon: const Icon(Icons.account_tree_outlined),
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) =>
+                    ImportGraphScreen(repoId: repo.repoId, path: path),
+              ),
+            ),
+          ),
+        ],
+        onCreateCards: (start, end) => ref
+            .read(cardRepositoryProvider)
+            .addManualCards(
+              repoId: repo.repoId,
+              path: path,
+              startLine: start,
+              endLine: end,
+            ),
+      ),
+    ),
+  );
 }

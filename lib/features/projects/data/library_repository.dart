@@ -205,6 +205,24 @@ class LibraryRepository {
     });
   }
 
+  /// Stores text without adding the path to study, e.g. a pubspec.yaml
+  /// needed to resolve imports.
+  Future<void> cacheSource(int repoId, String blobSha, String text) {
+    final now = _now;
+    return db
+        .into(db.sources)
+        .insertOnConflictUpdate(
+          SourcesCompanion.insert(
+            repoId: repoId,
+            blobSha: blobSha,
+            content: text,
+            sizeBytes: text.length,
+            fetchedAtUtc: now,
+            lastAccessUtc: now,
+          ),
+        );
+  }
+
   /// Makes [commitSha] the version used for study.
   Future<void> activate(int repoId, String commitSha) =>
       (db.update(db.repositories)..where((r) => r.repoId.equals(repoId))).write(
@@ -255,9 +273,15 @@ class LibraryRepository {
             ))
             .getSingleOrNull();
     if (row == null) return null;
-    await (db.update(db.sources)
-          ..where((s) => s.repoId.equals(repoId) & s.blobSha.equals(blobSha)))
-        .write(SourcesCompanion(lastAccessUtc: Value(_now)));
+    // Bookkeeping for the cache limit only: no stream should react to it.
+    await db.customUpdate(
+      'UPDATE sources SET last_access_utc = ? WHERE repo_id = ? AND blob_sha = ?',
+      variables: [
+        Variable<DateTime>(_now),
+        Variable<int>(repoId),
+        Variable<String>(blobSha),
+      ],
+    );
     return row.content;
   }
 
