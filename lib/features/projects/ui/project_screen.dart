@@ -15,6 +15,7 @@ import '../../study/application/providers.dart';
 import '../../study/ui/project_study_panel.dart';
 import 'file_picker_screen.dart';
 import 'import_flow.dart';
+import '../../interview/application/providers.dart';
 import '../../changes/ui/changes_screen.dart';
 import '../../structure/ui/import_graph_screen.dart';
 import '../../structure/ui/folder_map_screen.dart';
@@ -150,10 +151,10 @@ class ProjectScreen extends ConsumerWidget {
   }
 }
 
-/// Removes recording files after their rows are gone. Replaced in E08.
+/// Removes recording files after their rows are gone.
 final recordingCleanerProvider =
     Provider<Future<void> Function(List<String> relPaths)>(
-      (ref) => (paths) async {},
+      (ref) => ref.watch(recordingStoreProvider).deleteFiles,
     );
 
 class _ProjectHeader extends ConsumerWidget {

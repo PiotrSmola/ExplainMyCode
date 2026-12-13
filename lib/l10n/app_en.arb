@@ -596,5 +596,54 @@
   "changeModifiedNotStored": "changed, but one of the versions is not stored on the device",
   "changeAdded": "new in this version",
   "changeRemoved": "removed in this version",
-  "diffApproximate": "too many changes to align line by line"
+  "diffApproximate": "too many changes to align line by line",
+  "startInterview": "Practice interview (answer out loud)",
+  "interviewCardOf": "Question {index} of {total}",
+  "@interviewCardOf": {
+    "placeholders": {
+      "index": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "answerOutLoud": "Answer out loud as in an interview, then reveal and compare. Recording is optional.",
+  "recordAnswer": "Record answer",
+  "stopRecording": "Stop",
+  "playRecording": "Play",
+  "stopPlayback": "Stop playback",
+  "recordingNumber": "Recording {number}",
+  "@recordingNumber": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "recordingPrivacy": "Recordings stay on this device. They are never uploaded or transcribed.",
+  "micPermissionDenied": "Microphone access was not granted. You can still answer out loud without recording, or allow it in the system settings.",
+  "recordingEmpty": "Nothing was recorded. Try again a little closer to the microphone.",
+  "recordingLimit": "Recording stopped at the {seconds} second limit and was saved.",
+  "@recordingLimit": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "recordingNoSpace": "Not enough free space for a recording.",
+  "recordingMissing": "The recording file is missing.",
+  "recordingFailed": "The microphone could not be used. Another app may be using it.",
+  "recordingsTitle": "Recordings",
+  "recordingsCount": "{count, plural, =0{No recordings} =1{1 recording} other{{count} recordings}}",
+  "@recordingsCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "deleteRecordingsTitle": "Delete all recordings?"
 }

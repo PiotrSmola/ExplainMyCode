@@ -5,6 +5,7 @@ import '../../app/version.dart';
 import '../../core/format.dart';
 import '../../l10n/strings.dart';
 import '../projects/application/providers.dart';
+import '../interview/application/providers.dart';
 import 'settings.dart';
 
 class SettingsButton extends StatelessWidget {
@@ -34,6 +35,7 @@ class SettingsScreen extends ConsumerWidget {
     final s = ref.watch(settingsProvider);
     final c = ref.watch(settingsControllerProvider);
     final used = ref.watch(_cacheBytesProvider).value;
+    final recordings = ref.watch(recordingUsageProvider).value;
 
     Widget section(String title) => Padding(
       padding: const EdgeInsets.fromLTRB(16, 20, 16, 8),
@@ -156,6 +158,47 @@ class SettingsScreen extends ConsumerWidget {
                       style: theme.textTheme.bodySmall,
                     ),
                   ),
+                section(t.recordingsTitle),
+                ListTile(
+                  key: const ValueKey('recordings-usage'),
+                  leading: const Icon(Icons.mic_none),
+                  title: Text(t.recordingsCount(recordings?.$1 ?? 0)),
+                  subtitle: Text(t.recordingPrivacy),
+                  trailing: (recordings?.$1 ?? 0) == 0
+                      ? null
+                      : TextButton(
+                          key: const ValueKey('delete-recordings'),
+                          onPressed: () async {
+                            final ok = await showDialog<bool>(
+                              context: context,
+                              builder: (context) => AlertDialog(
+                                title: Text(t.deleteRecordingsTitle),
+                                actions: [
+                                  TextButton(
+                                    onPressed: () =>
+                                        Navigator.pop(context, false),
+                                    child: Text(t.cancel),
+                                  ),
+                                  FilledButton(
+                                    key: const ValueKey(
+                                      'confirm-delete-recordings',
+                                    ),
+                                    onPressed: () =>
+                                        Navigator.pop(context, true),
+                                    child: Text(t.delete),
+                                  ),
+                                ],
+                              ),
+                            );
+                            if (ok == true) {
+                              await ref
+                                  .read(recordingStoreProvider)
+                                  .deleteAll();
+                            }
+                          },
+                          child: Text(t.delete),
+                        ),
+                ),
                 section(t.aboutTitle),
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 16),

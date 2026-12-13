@@ -10,6 +10,7 @@ import '../../settings/settings_screen.dart';
 import '../application/providers.dart';
 import '../domain/session_planner.dart';
 import 'session_screen.dart';
+import '../../interview/application/providers.dart';
 
 /// Today's reviews, an unfinished session and per-project study entry points.
 class StudyTab extends ConsumerWidget {
@@ -26,6 +27,12 @@ class StudyTab extends ConsumerWidget {
     final size = ref.watch(settingsProvider.select((s) => s.sessionSize));
     final counts = countToday(candidates, now);
     final available = counts.due + counts.fresh;
+    final interviewable = [
+      for (final c in candidates)
+        if (interviewKinds.contains(c.kind) &&
+            (c.status == 'new' || c.isDue(now)))
+          c,
+    ].length;
 
     return Scaffold(
       appBar: AppBar(
@@ -106,6 +113,16 @@ class StudyTab extends ConsumerWidget {
                           onPressed: available == 0
                               ? null
                               : () => startSession(context, ref),
+                        ),
+                        const SizedBox(height: 8),
+                        OutlinedButton.icon(
+                          key: const ValueKey('start-interview'),
+                          icon: const Icon(Icons.record_voice_over_outlined),
+                          label: Text(t.startInterview),
+                          onPressed: interviewable == 0
+                              ? null
+                              : () =>
+                                    startSession(context, ref, interview: true),
                         ),
                         if (available == 0) ...[
                           const SizedBox(height: 12),

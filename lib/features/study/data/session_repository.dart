@@ -34,6 +34,7 @@ class StudySession {
   final List<String> queue;
 
   String get id => row.sessionId;
+  bool get isInterview => row.mode == 'interview';
   int get index => row.currentIndex;
   bool get finished => row.status != 'active' || index >= queue.length;
   String? get currentCardId => finished ? null : queue[index];
@@ -116,6 +117,7 @@ class SessionRepository {
     status: c.status,
     startLine: c.startLine,
     endLine: c.endLine,
+    kind: c.kind,
     dueUtc: c.dueUtc?.toUtc(),
   );
 
@@ -128,33 +130,38 @@ class SessionRepository {
 
   /// Starts a session of up to [size] cards and returns its id, or null when
   /// nothing can be studied. An unfinished session is abandoned.
-  Future<String?> start({int? repoId, int size = 5}) =>
-      db.transaction(() async {
-        final now = _now;
-        final queue = planSession(
-          await candidates(repoId: repoId),
-          now: now,
-          seed: '${now.millisecondsSinceEpoch}',
-          size: size,
+  Future<String?> start({
+    int? repoId,
+    int size = 5,
+    String mode = 'study',
+    Set<String>? kinds,
+  }) => db.transaction(() async {
+    final now = _now;
+    final queue = planSession(
+      (await candidates(repoId: repoId))
+          .where((c) => kinds == null || kinds.contains(c.kind)),
+      now: now,
+      seed: '${now.millisecondsSinceEpoch}',
+      size: size,
+    );
+    if (queue.isEmpty) return null;
+    await (db.update(db.sessions)..where((s) => s.status.equals('active')))
+        .write(const SessionsCompanion(status: Value('abandoned')));
+    final id = 's${now.microsecondsSinceEpoch}';
+    await db
+        .into(db.sessions)
+        .insert(
+          SessionsCompanion.insert(
+            sessionId: id,
+            repoId: Value(repoId),
+            mode: mode,
+            queue: jsonEncode(queue),
+            status: 'active',
+            startedAtUtc: now,
+          ),
         );
-        if (queue.isEmpty) return null;
-        await (db.update(db.sessions)..where((s) => s.status.equals('active')))
-            .write(const SessionsCompanion(status: Value('abandoned')));
-        final id = 's${now.microsecondsSinceEpoch}';
-        await db
-            .into(db.sessions)
-            .insert(
-              SessionsCompanion.insert(
-                sessionId: id,
-                repoId: Value(repoId),
-                mode: 'study',
-                queue: jsonEncode(queue),
-                status: 'active',
-                startedAtUtc: now,
-              ),
-            );
-        return id;
-      });
+    return id;
+  });
 
   Stream<StudySession?> watchActive() =>
       (db.select(db.sessions)

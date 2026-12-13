@@ -9,19 +9,27 @@ import '../application/providers.dart';
 import '../data/session_repository.dart';
 import '../domain/scheduler.dart';
 import 'card_view.dart';
+import '../../interview/application/providers.dart';
+import '../../interview/ui/recorder_panel.dart';
 
 /// Starts a session and opens it, or explains why there is nothing to do.
 Future<void> startSession(
   BuildContext context,
   WidgetRef ref, {
   int? repoId,
+  bool interview = false,
 }) async {
   final t = Strings.of(context)!;
   final messenger = ScaffoldMessenger.of(context);
   final navigator = Navigator.of(context);
   final id = await ref
       .read(sessionRepositoryProvider)
-      .start(repoId: repoId, size: ref.read(settingsProvider).sessionSize);
+      .start(
+        repoId: repoId,
+        size: ref.read(settingsProvider).sessionSize,
+        mode: interview ? 'interview' : 'study',
+        kinds: interview ? interviewKinds : null,
+      );
   if (id == null) {
     messenger.showSnackBar(SnackBar(content: Text(t.noCardsToStudy)));
     return;
@@ -111,7 +119,11 @@ class _SessionStepState extends ConsumerState<_SessionStep> {
     final total = _session.queue.length;
     return Scaffold(
       appBar: AppBar(
-        title: Text(t.cardOf(_session.index + 1, total)),
+        title: Text(
+          _session.isInterview
+              ? t.interviewCardOf(_session.index + 1, total)
+              : t.cardOf(_session.index + 1, total),
+        ),
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(4),
           child: LinearProgressIndicator(value: _session.index / total),
@@ -158,6 +170,10 @@ class _SessionStepState extends ConsumerState<_SessionStep> {
                     choice: _choice,
                     onChoice: (c) => setState(() => _choice = c),
                   ),
+                  if (_session.isInterview) ...[
+                    const SizedBox(height: 16),
+                    RecorderPanel(cardId: cardId, sessionId: _session.id),
+                  ],
                 ],
               ),
               AsyncData() || AsyncError() => Padding(
