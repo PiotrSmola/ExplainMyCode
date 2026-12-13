@@ -1,0 +1,405 @@
+import 'dart:convert';
+import 'dart:math' as math;
+
+import 'package:drift/drift.dart';
+
+import '../../../core/clock.dart';
+import '../../../core/db/database.dart';
+import '../domain/scheduler.dart';
+import '../domain/session_planner.dart';
+
+/// What the learner did with the current card.
+enum Outcome {
+  again,
+  hard,
+  good,
+  easy,
+  skip,
+  flag;
+
+  Grade? get grade => switch (this) {
+    Outcome.again => Grade.again,
+    Outcome.hard => Grade.hard,
+    Outcome.good => Grade.good,
+    Outcome.easy => Grade.easy,
+    _ => null,
+  };
+}
+
+/// A stored session with its decoded queue.
+class StudySession {
+  StudySession(this.row) : queue = decodeQueue(row.queue);
+
+  final Session row;
+  final List<String> queue;
+
+  String get id => row.sessionId;
+  int get index => row.currentIndex;
+  bool get finished => row.status != 'active' || index >= queue.length;
+  String? get currentCardId => finished ? null : queue[index];
+
+  static List<String> decodeQueue(String json) =>
+      (jsonDecode(json) as List).cast<String>();
+}
+
+class SessionSummary {
+  const SessionSummary({
+    required this.counts,
+    required this.duration,
+    required this.dueLeft,
+    this.nextDueUtc,
+  });
+
+  final Map<Outcome, int> counts;
+  final Duration duration;
+
+  /// Cards in the same scope that are still due now.
+  final int dueLeft;
+  final DateTime? nextDueUtc;
+
+  int get answered => counts.entries
+      .where((e) => e.key.grade != null)
+      .fold(0, (sum, e) => sum + e.value);
+}
+
+class ProgressStats {
+  const ProgressStats({
+    required this.fresh,
+    required this.learning,
+    required this.flagged,
+    required this.reviewsToday,
+    required this.totalReviews,
+    required this.streakDays,
+    required this.forecast,
+  });
+
+  final int fresh;
+  final int learning;
+  final int flagged;
+  final int reviewsToday;
+  final int totalReviews;
+  final int streakDays;
+
+  /// Cards due on each of the next 7 local days; overdue count as today.
+  final List<int> forecast;
+}
+
+const _graded = ['again', 'hard', 'good', 'easy'];
+
+class SessionRepository {
+  SessionRepository(this.db, {this.clock = const SystemClock()});
+
+  final AppDatabase db;
+  final Clock clock;
+
+  DateTime get _now => clock.now().toUtc();
+
+  SimpleSelectStatement<$CardsTable, StudyCard> _studyable(int? repoId) =>
+      db.select(db.cards)..where((c) {
+        var e =
+            c.status.isIn(['new', 'active']) &
+            existsQuery(
+              db.select(db.sources)..where(
+                (s) =>
+                    s.repoId.equalsExp(c.repoId) &
+                    s.blobSha.equalsExp(c.blobSha),
+              ),
+            );
+        if (repoId != null) e = e & c.repoId.equals(repoId);
+        return e;
+      });
+
+  static PlanCandidate _candidate(StudyCard c) => PlanCandidate(
+    cardId: c.cardId,
+    repoId: c.repoId,
+    path: c.path,
+    status: c.status,
+    startLine: c.startLine,
+    endLine: c.endLine,
+    dueUtc: c.dueUtc?.toUtc(),
+  );
+
+  /// Cards that can be studied offline: new or scheduled, with stored text.
+  Future<List<PlanCandidate>> candidates({int? repoId}) async =>
+      (await _studyable(repoId).get()).map(_candidate).toList();
+
+  Stream<List<PlanCandidate>> watchCandidates({int? repoId}) =>
+      _studyable(repoId).watch().map((rows) => rows.map(_candidate).toList());
+
+  /// Starts a session of up to [size] cards and returns its id, or null when
+  /// nothing can be studied. An unfinished session is abandoned.
+  Future<String?> start({int? repoId, int size = 5}) =>
+      db.transaction(() async {
+        final now = _now;
+        final queue = planSession(
+          await candidates(repoId: repoId),
+          now: now,
+          seed: '${now.millisecondsSinceEpoch}',
+          size: size,
+        );
+        if (queue.isEmpty) return null;
+        await (db.update(db.sessions)..where((s) => s.status.equals('active')))
+            .write(const SessionsCompanion(status: Value('abandoned')));
+        final id = 's${now.microsecondsSinceEpoch}';
+        await db
+            .into(db.sessions)
+            .insert(
+              SessionsCompanion.insert(
+                sessionId: id,
+                repoId: Value(repoId),
+                mode: 'study',
+                queue: jsonEncode(queue),
+                status: 'active',
+                startedAtUtc: now,
+              ),
+            );
+        return id;
+      });
+
+  Stream<StudySession?> watchActive() =>
+      (db.select(db.sessions)
+            ..where((s) => s.status.equals('active'))
+            ..orderBy([(s) => OrderingTerm.desc(s.startedAtUtc)])
+            ..limit(1))
+          .watchSingleOrNull()
+          .map((row) => row == null ? null : StudySession(row));
+
+  Stream<StudySession?> watchSession(String id) =>
+      (db.select(db.sessions)..where((s) => s.sessionId.equals(id)))
+          .watchSingleOrNull()
+          .map((row) => row == null ? null : StudySession(row));
+
+  Future<StudySession?> session(String id) async {
+    final row = await (db.select(
+      db.sessions,
+    )..where((s) => s.sessionId.equals(id))).getSingleOrNull();
+    return row == null ? null : StudySession(row);
+  }
+
+  /// Records the answer for [position] in one transaction: the review, the
+  /// new schedule and the queue index. Returns false when [position] was
+  /// already answered, so a double tap is stored once.
+  Future<bool> answer(String sessionId, int position, Outcome outcome) =>
+      db.transaction(() async {
+        final current = await session(sessionId);
+        if (current == null || current.finished || current.index != position) {
+          return false;
+        }
+        final cardId = current.queue[position];
+        final card = await (db.select(
+          db.cards,
+        )..where((c) => c.cardId.equals(cardId))).getSingleOrNull();
+        final now = _now;
+        var due = card?.dueUtc ?? now;
+        var step = card?.step ?? 0;
+        final grade = outcome.grade;
+        if (card != null && grade != null) {
+          final next = schedule(grade, card.step, clock.now());
+          due = next.dueUtc;
+          step = next.step;
+          await (db.update(
+            db.cards,
+          )..where((c) => c.cardId.equals(cardId))).write(
+            CardsCompanion(
+              status: const Value('active'),
+              dueUtc: Value(due),
+              step: Value(step),
+              reps: Value(card.reps + 1),
+              lapses: Value(
+                card.lapses +
+                    (grade == Grade.again && card.status == 'active' ? 1 : 0),
+              ),
+              lastGrade: Value(grade.name),
+              lastReviewUtc: Value(now),
+            ),
+          );
+        } else if (card != null && outcome == Outcome.flag) {
+          await (db.update(db.cards)..where((c) => c.cardId.equals(cardId)))
+              .write(const CardsCompanion(status: Value('flagged')));
+        }
+        await db
+            .into(db.reviews)
+            .insert(
+              ReviewsCompanion.insert(
+                cardId: cardId,
+                grade: outcome.name,
+                atUtc: now,
+                dueUtc: due,
+                step: step,
+                sessionId: Value(sessionId),
+                position: Value(position),
+              ),
+            );
+        // A forgotten card comes back once at the end of the session.
+        final queue = [...current.queue];
+        if (outcome == Outcome.again &&
+            queue.where((id) => id == cardId).length < 2) {
+          queue.add(cardId);
+        }
+        final next = position + 1;
+        final done = next >= queue.length;
+        await (db.update(
+          db.sessions,
+        )..where((s) => s.sessionId.equals(sessionId))).write(
+          SessionsCompanion(
+            queue: Value(jsonEncode(queue)),
+            currentIndex: Value(next),
+            status: Value(done ? 'finished' : 'active'),
+            finishedAtUtc: Value(done ? now : null),
+          ),
+        );
+        return true;
+      });
+
+  Future<void> abandon(String sessionId) =>
+      (db.update(db.sessions)..where(
+            (s) => s.sessionId.equals(sessionId) & s.status.equals('active'),
+          ))
+          .write(
+            SessionsCompanion(
+              status: const Value('abandoned'),
+              finishedAtUtc: Value(_now),
+            ),
+          );
+
+  Future<SessionSummary> summary(String sessionId) async {
+    final s = (await session(sessionId))!;
+    final reviews =
+        await (db.select(db.reviews)
+              ..where((r) => r.sessionId.equals(sessionId))
+              ..orderBy([(r) => OrderingTerm.asc(r.position)]))
+            .get();
+    final counts = <Outcome, int>{};
+    for (final r in reviews) {
+      final o = Outcome.values.byName(r.grade);
+      counts[o] = (counts[o] ?? 0) + 1;
+    }
+    final end =
+        s.row.finishedAtUtc ?? (reviews.isEmpty ? _now : reviews.last.atUtc);
+    final now = _now;
+    final scope = await candidates(repoId: s.row.repoId);
+    DateTime? nextDue;
+    for (final c in scope) {
+      final due = c.dueUtc;
+      if (c.status == 'active' && due != null && due.isAfter(now)) {
+        if (nextDue == null || due.isBefore(nextDue)) nextDue = due;
+      }
+    }
+    return SessionSummary(
+      counts: counts,
+      duration: end.difference(s.row.startedAtUtc),
+      dueLeft: countToday(scope, now).due,
+      nextDueUtc: nextDue,
+    );
+  }
+
+  /// Blobs used by the unfinished session, kept when trimming the cache.
+  Future<Set<String>> activeBlobs() async {
+    final row =
+        await (db.select(db.sessions)
+              ..where((s) => s.status.equals('active'))
+              ..limit(1))
+            .getSingleOrNull();
+    if (row == null) return const {};
+    final active = StudySession(row);
+    final rows = await (db.select(
+      db.cards,
+    )..where((c) => c.cardId.isIn(active.queue))).get();
+    return {for (final c in rows) c.blobSha};
+  }
+
+  // Notes: one own note per card.
+
+  Future<Note?> note(String cardId) =>
+      (db.select(db.notes)
+            ..where((n) => n.cardId.equals(cardId))
+            ..orderBy([(n) => OrderingTerm.desc(n.updatedAtUtc)])
+            ..limit(1))
+          .getSingleOrNull();
+
+  Future<void> saveNote(
+    String cardId,
+    String body, {
+    String? sessionId,
+  }) => db.transaction(() async {
+    final text = body.trim();
+    final existing = await note(cardId);
+    if (text.isEmpty) {
+      await (db.delete(db.notes)..where((n) => n.cardId.equals(cardId))).go();
+      return;
+    }
+    final now = _now;
+    if (existing == null) {
+      await db
+          .into(db.notes)
+          .insert(
+            NotesCompanion.insert(
+              cardId: cardId,
+              sessionId: Value(sessionId),
+              body: text,
+              createdAtUtc: now,
+              updatedAtUtc: now,
+            ),
+          );
+    } else {
+      await (db.update(db.notes)..where((n) => n.id.equals(existing.id))).write(
+        NotesCompanion(body: Value(text), updatedAtUtc: Value(now)),
+      );
+    }
+  });
+
+  Stream<ProgressStats> watchProgress() =>
+      db.select(db.cards).watch().asyncMap((cards) async {
+        final reviews =
+            await (db.selectOnly(db.reviews)
+                  ..addColumns([db.reviews.atUtc])
+                  ..where(db.reviews.grade.isIn(_graded)))
+                .map((r) => r.read(db.reviews.atUtc)!)
+                .get();
+        final now = clock.now();
+        final today = _day(now);
+        final days = {for (final at in reviews) _day(at)};
+        var streak = 0;
+        var cursor = days.contains(today)
+            ? today
+            : today.subtract(const Duration(days: 1));
+        while (days.contains(cursor)) {
+          streak++;
+          cursor = cursor.subtract(const Duration(days: 1));
+        }
+        final forecast = List.filled(7, 0);
+        var fresh = 0;
+        var learning = 0;
+        var flagged = 0;
+        for (final c in cards) {
+          switch (c.status) {
+            case 'new':
+              fresh++;
+            case 'flagged':
+              flagged++;
+            case 'active':
+              learning++;
+              final due = c.dueUtc;
+              if (due != null) {
+                final offset = math.max(0, calendarDaysBetween(now, due));
+                if (offset < 7) forecast[offset]++;
+              }
+          }
+        }
+        return ProgressStats(
+          fresh: fresh,
+          learning: learning,
+          flagged: flagged,
+          reviewsToday: reviews.where((at) => _day(at) == today).length,
+          totalReviews: reviews.length,
+          streakDays: streak,
+          forecast: forecast,
+        );
+      });
+
+  /// Local calendar day as a UTC date, so comparisons ignore time zones.
+  static DateTime _day(DateTime t) {
+    final l = t.toLocal();
+    return DateTime.utc(l.year, l.month, l.day);
+  }
+}

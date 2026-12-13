@@ -9,6 +9,7 @@ import '../data/library_repository.dart';
 import '../data/repo_source.dart';
 import '../domain/repo_models.dart';
 import '../domain/repo_ref.dart';
+import '../../settings/settings.dart';
 import '../../study/application/providers.dart';
 import 'project_importer.dart';
 
@@ -44,6 +45,9 @@ final libraryProvider = Provider<LibraryRepository>(
 final afterImportProvider = Provider<AfterImport?>(
   (ref) => (repoId, commitSha) async {
     await ref.read(cardRepositoryProvider).syncProject(repoId);
+    final limit = ref.read(settingsProvider).cacheLimitBytes;
+    final keep = await ref.read(sessionRepositoryProvider).activeBlobs();
+    await ref.read(libraryProvider).enforceCacheLimit(limit, keepBlobs: keep);
   },
 );
 

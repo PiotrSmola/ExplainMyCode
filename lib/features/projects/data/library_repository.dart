@@ -406,4 +406,9 @@ class LibraryRepository {
           );
     }
   }
+
+  Stream<Map<String, String>> watchPreferences() => db
+      .select(db.preferences)
+      .watch()
+      .map((rows) => {for (final r in rows) r.key: r.value});
 }
