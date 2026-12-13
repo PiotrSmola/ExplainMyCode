@@ -224,5 +224,105 @@
         "type": "int"
       }
     }
-  }
+  },
+  "lineRange": "lines {start}–{end}",
+  "@lineRange": {
+    "placeholders": {
+      "start": {
+        "type": "int"
+      },
+      "end": {
+        "type": "int"
+      }
+    }
+  },
+  "hiddenLines": "{count, plural, =1{1 line is hidden} other{{count} lines are hidden}}",
+  "@hiddenLines": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "hiddenLine": "hidden line",
+  "hiddenCondition": "hidden condition",
+  "correctAnswer": "correct answer",
+  "selfCheck": "Check your answer",
+  "compareYourAnswer": "Compare it with your own explanation and grade yourself honestly.",
+  "openOnGitHub": "Open this version on GitHub",
+  "cannotOpenLink": "The link could not be opened.",
+  "qRecall": "Which line is missing?",
+  "qRecallConfig": "Which entry is missing?",
+  "qCondition": "Which condition decides what happens next?",
+  "qExplainCode": "What does this fragment do? Think about inputs, result and side effects before you reveal it.",
+  "qExplainConfig": "What does this block set up?",
+  "qExplainText": "What is this fragment about?",
+  "qSection": "What does the section „{title}” say?",
+  "@qSection": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "qLocate": "Which part of the file contains this line?",
+  "recognitionText": "text",
+  "recognitionHeuristic": "heuristic",
+  "recognitionParser": "parser",
+  "recognitionManual": "your selection",
+  "hintReturns": "{count, plural, =1{There is 1 place that returns a result. Did you describe it?} other{There are {count} places that return a result. Did you describe each?}}",
+  "@hintReturns": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "hintBranches": "There are conditions. When does each branch run?",
+  "hintLoops": "There is a loop. What does it iterate over and when does it stop?",
+  "hintErrors": "Errors are handled. Which ones and how?",
+  "hintThrows": "An error can be raised. In which situation?",
+  "hintAsync": "Asynchronous work. What does the fragment wait for?",
+  "hintCalls": "It calls {names}. Do you know what they do?",
+  "@hintCalls": {
+    "placeholders": {
+      "names": {
+        "type": "String"
+      }
+    }
+  },
+  "hintState": "It changes the state of an object. Which fields?",
+  "kindRecall": "Recall the line",
+  "kindCondition": "Condition",
+  "kindExplain": "What does it do?",
+  "kindLocate": "Find in file",
+  "kindSection": "Documentation section",
+  "allCards": "Cards",
+  "noCardsYet": "No cards yet.",
+  "showSource": "Show the source",
+  "cardUnavailable": "This card's text is not available on this device.",
+  "previous": "Previous",
+  "next": "Next",
+  "browseCards": "Browse cards",
+  "selectLinesHint": "Tap the first and the last line to make your own card.",
+  "createCards": "Create cards",
+  "selectionSize": "Select between 2 and 30 lines.",
+  "cardsCreated": "{count, plural, =0{No card could be made from these lines.} =1{1 card created.} other{{count} cards created.}}",
+  "@cardsCreated": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "chooseLanguage": "Language of this file",
+  "detectAutomatically": "Detect automatically ({language})",
+  "@detectAutomatically": {
+    "placeholders": {
+      "language": {
+        "type": "String"
+      }
+    }
+  },
+  "changeLanguage": "Change language"
 }

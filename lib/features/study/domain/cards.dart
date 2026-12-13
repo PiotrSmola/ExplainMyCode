@@ -1,0 +1,514 @@
+/// Turns fragments into study cards. Everything happens on the device from
+/// the text alone; no code is executed and no model is used.
+library;
+
+import 'dart:convert';
+
+import '../../../core/hash.dart';
+import '../../source/domain/language.dart';
+import 'fragments.dart';
+
+/// Bumped when generation rules change in a way that alters cards.
+const generatorVersion = 1;
+
+enum CardKind {
+  /// Recall a hidden line.
+  recall,
+
+  /// Predict what a fragment does from its signature or heading.
+  explain,
+
+  /// Recall the condition that changes behaviour.
+  condition,
+
+  /// Find which part of the file contains a line.
+  locate,
+
+  /// Summarize a documentation section from its heading.
+  section,
+}
+
+/// Self-check prompts shown after the answer is revealed.
+enum HintKind { returns, branches, loops, errors, throws, async, calls, state }
+
+class Hint {
+  const Hint(this.kind, {this.count = 0, this.names = const []});
+
+  factory Hint.fromJson(Map<String, Object?> json) => Hint(
+    HintKind.values.byName(json['k']! as String),
+    count: (json['n'] as int?) ?? 0,
+    names: [...((json['s'] as List?) ?? const []).cast<String>()],
+  );
+
+  final HintKind kind;
+  final int count;
+  final List<String> names;
+
+  Map<String, Object?> toJson() => {
+    'k': kind.name,
+    if (count > 0) 'n': count,
+    if (names.isNotEmpty) 's': names,
+  };
+}
+
+/// Details of a card stored as JSON next to its position.
+class CardPayload {
+  const CardPayload({
+    required this.label,
+    required this.fragmentKind,
+    required this.recognition,
+    required this.languageId,
+    this.masked = const [],
+    this.maskStart,
+    this.maskEnd,
+    this.visibleLines = 0,
+    this.probeLine,
+    this.choices = const [],
+    this.answer,
+    this.hints = const [],
+  });
+
+  factory CardPayload.fromJson(String source) {
+    final json = jsonDecode(source) as Map<String, Object?>;
+    return CardPayload(
+      label: json['label']! as String,
+      fragmentKind: FragmentKind.values.byName(json['fk']! as String),
+      recognition: Recognition.values.byName(json['rec']! as String),
+      languageId: json['lang']! as String,
+      masked: [...((json['masked'] as List?) ?? const []).cast<int>()],
+      maskStart: json['ms'] as int?,
+      maskEnd: json['me'] as int?,
+      visibleLines: (json['vis'] as int?) ?? 0,
+      probeLine: json['probe'] as int?,
+      choices: [...((json['choices'] as List?) ?? const []).cast<String>()],
+      answer: json['answer'] as int?,
+      hints: [
+        for (final h in (json['hints'] as List?) ?? const [])
+          Hint.fromJson(h as Map<String, Object?>),
+      ],
+    );
+  }
+
+  final String label;
+  final FragmentKind fragmentKind;
+  final Recognition recognition;
+  final String languageId;
+
+  /// Absolute line numbers hidden until the answer is revealed.
+  final List<int> masked;
+
+  /// Column range hidden within the single masked line, for conditions.
+  final int? maskStart;
+  final int? maskEnd;
+
+  /// Lines from the start of the fragment shown before revealing.
+  final int visibleLines;
+
+  /// Line shown in a locate card.
+  final int? probeLine;
+  final List<String> choices;
+  final int? answer;
+  final List<Hint> hints;
+
+  String toJson() => jsonEncode({
+    'label': label,
+    'fk': fragmentKind.name,
+    'rec': recognition.name,
+    'lang': languageId,
+    if (masked.isNotEmpty) 'masked': masked,
+    'ms': ?maskStart,
+    'me': ?maskEnd,
+    if (visibleLines > 0) 'vis': visibleLines,
+    'probe': ?probeLine,
+    if (choices.isNotEmpty) 'choices': choices,
+    'answer': ?answer,
+    if (hints.isNotEmpty) 'hints': [for (final h in hints) h.toJson()],
+  });
+}
+
+class CardDraft {
+  const CardDraft({
+    required this.cardId,
+    required this.kind,
+    required this.path,
+    required this.startLine,
+    required this.endLine,
+    required this.fragmentHash,
+    required this.payload,
+  });
+
+  final String cardId;
+  final CardKind kind;
+  final String path;
+  final int startLine;
+  final int endLine;
+
+  /// Same content and task give the same hash, wherever they appear.
+  final String fragmentHash;
+  final CardPayload payload;
+}
+
+String normalizeFragment(List<String> lines) =>
+    lines.map((l) => l.trimRight()).join('\n').trim();
+
+final _returns = RegExp(r'\b(return|yield)\b');
+final _branches = RegExp(
+  r'\b(if|elif|else if|unless|switch|case|match|when|guard)\b|\s\?\s.+\s:\s',
+);
+final _loops = RegExp(
+  r'\b(for|foreach|while|until|loop|do)\b|\.(forEach|map|filter|reduce|each)\s*\(',
+);
+final _errors = RegExp(
+  r'\b(try|catch|except|finally|rescue|ensure|on \w+ catch)\b',
+);
+final _throws = RegExp(r'\b(throw|throws|raise|panic!?|rethrow)\b');
+final _async = RegExp(
+  r'\b(await|async|yield|Future|Promise|suspend|go\s+func)\b',
+);
+final _state = RegExp(r'\b(this|self)\.\w+\s*(=[^=]|\+=|-=|\+\+|--)');
+final _call = RegExp(r'\b([A-Za-z_]\w{2,})\s*\(');
+final _conditionLine = RegExp(
+  r'^\s*(\}\s*)?(if|elif|else\s+if|while|unless|guard|when)\b',
+);
+const _notCalls = {
+  'if',
+  'for',
+  'while',
+  'switch',
+  'catch',
+  'return',
+  'print',
+  'elif',
+  'def',
+  'function',
+  'func',
+  'fun',
+  'super',
+  'this',
+  'self',
+  'await',
+  'async',
+  'with',
+  'assert',
+  'typeof',
+  'sizeof',
+  'new',
+  'throw',
+  'raise',
+  'yield',
+  'lambda',
+  'except',
+  'when',
+  'match',
+  'case',
+  'not',
+  'and',
+  'len',
+  'str',
+  'int',
+  'isinstance',
+  'List',
+  'Map',
+  'Set',
+  'String',
+  'void',
+};
+
+/// Builds all cards for one file. The result is deterministic for the same
+/// text, path and repository.
+class CardGenerator {
+  const CardGenerator();
+
+  List<CardDraft> generate(
+    SourceFile file, {
+    required int repoId,
+    List<Fragment>? fragments,
+  }) {
+    final found = fragments ?? findFragments(file);
+    final drafts = <CardDraft>[];
+    final category = file.language.category;
+    for (final f in found) {
+      final lines = file.range(f.startLine, f.endLine);
+      final hash = fnv64(normalizeFragment(lines));
+      CardDraft draft(
+        CardKind kind,
+        CardPayload payload, [
+        String variant = '',
+      ]) {
+        final contentKey = fnv64('${kind.name}|$hash|$variant');
+        return CardDraft(
+          cardId: fnv64('$repoId|${file.path}|$contentKey'),
+          kind: kind,
+          path: file.path,
+          startLine: f.startLine,
+          endLine: f.endLine,
+          fragmentHash: contentKey,
+          payload: payload,
+        );
+      }
+
+      CardPayload base({
+        List<int> masked = const [],
+        int? maskStart,
+        int? maskEnd,
+        int visibleLines = 0,
+        List<Hint> hints = const [],
+      }) => CardPayload(
+        label: f.label,
+        fragmentKind: f.kind,
+        recognition: f.recognition,
+        languageId: file.language.id,
+        masked: masked,
+        maskStart: maskStart,
+        maskEnd: maskEnd,
+        visibleLines: visibleLines,
+        hints: hints,
+      );
+
+      if (f.kind == FragmentKind.section) {
+        drafts.add(draft(CardKind.section, base(visibleLines: f.headerLines)));
+        continue;
+      }
+
+      final condition = category == FileCategory.code
+          ? _conditionMask(file, f)
+          : null;
+      if (condition != null) {
+        final (line, startCol, endCol) = condition;
+        drafts.add(
+          draft(
+            CardKind.condition,
+            base(masked: [line], maskStart: startCol, maskEnd: endCol),
+            '${line - f.startLine}',
+          ),
+        );
+      }
+
+      final recallLine = _recallLine(file, f, avoid: condition?.$1);
+      if (recallLine != null) {
+        drafts.add(
+          draft(
+            CardKind.recall,
+            base(masked: [recallLine]),
+            '${recallLine - f.startLine}',
+          ),
+        );
+      }
+
+      final bodyLines = lines.skip(f.headerLines).where(isMeaningful).length;
+      final explainable =
+          f.kind != FragmentKind.block && f.kind != FragmentKind.paragraph ||
+          category != FileCategory.code;
+      if (explainable && bodyLines >= 3) {
+        drafts.add(
+          draft(
+            CardKind.explain,
+            base(
+              visibleLines: f.headerLines,
+              hints: category == FileCategory.code
+                  ? _hints(lines.skip(f.headerLines).toList())
+                  : const [],
+            ),
+          ),
+        );
+      }
+    }
+    drafts.addAll(_locateCards(file, found, repoId));
+    return drafts;
+  }
+
+  /// Chooses an informative, unique line inside the fragment body.
+  int? _recallLine(SourceFile file, Fragment f, {int? avoid}) {
+    final lines = file.range(f.startLine, f.endLine);
+    final counts = <String, int>{};
+    for (final l in file.lines) {
+      final key = l.trim();
+      counts[key] = (counts[key] ?? 0) + 1;
+    }
+    final code = file.language.category == FileCategory.code;
+    int? best;
+    var bestScore = -1 << 30;
+    final random = SeededRandom('${file.path}|${f.startLine}|recall');
+    for (var i = f.headerLines; i < lines.length; i++) {
+      final number = f.startLine + i;
+      if (number == avoid) continue;
+      final line = lines[i];
+      final trimmed = line.trim();
+      if (trimmed.length < 6 || trimmed.length > 160) continue;
+      if (!isMeaningful(line)) continue;
+      if (code && isCommentLine(line)) continue;
+      if ((counts[trimmed] ?? 0) > 1) continue;
+      var score = 0;
+      if (_returns.hasMatch(trimmed)) score += 3;
+      if (RegExp(r'[^=!<>]=[^=>]').hasMatch(trimmed)) score += 2;
+      if (trimmed.contains('(')) score += 1;
+      if (trimmed.length >= 15 && trimmed.length <= 90) score += 2;
+      if (_conditionLine.hasMatch(trimmed)) score -= 1;
+      if (i == lines.length - 1 && isPunctuationOnly(trimmed)) score -= 5;
+      score = score * 8 + random.nextInt(8);
+      if (score > bestScore) {
+        bestScore = score;
+        best = number;
+      }
+    }
+    return best;
+  }
+
+  /// Finds a condition inside the body and returns the column range of its
+  /// expression: `if (here) {`, `if here:`, `while here {`.
+  (int, int, int)? _conditionMask(SourceFile file, Fragment f) {
+    for (var n = f.startLine + f.headerLines; n <= f.endLine; n++) {
+      final line = file.line(n);
+      final m = _conditionLine.firstMatch(line);
+      if (m == null) continue;
+      var start = m.end;
+      while (start < line.length && line[start] == ' ') {
+        start++;
+      }
+      int end;
+      if (start < line.length && line[start] == '(') {
+        var depth = 0;
+        end = -1;
+        for (var i = start; i < line.length; i++) {
+          if (line[i] == '(') depth++;
+          if (line[i] == ')') {
+            depth--;
+            if (depth == 0) {
+              end = i + 1;
+              break;
+            }
+          }
+        }
+        if (end < 0) continue;
+      } else {
+        end = line.length;
+        final colon = line.lastIndexOf(':');
+        final brace = line.lastIndexOf('{');
+        if (colon > start) end = colon;
+        if (brace > start && brace < end) end = brace;
+        while (end > start && line[end - 1] == ' ') {
+          end--;
+        }
+      }
+      final expression = line.substring(start, end).trim();
+      final inner = expression.startsWith('(') && expression.endsWith(')')
+          ? expression.substring(1, expression.length - 1).trim()
+          : expression;
+      if (inner.length < 3 || inner.length > 140) continue;
+      return (n, start, end);
+    }
+    return null;
+  }
+
+  List<Hint> _hints(List<String> body) {
+    final code = body.where((l) => !isCommentLine(l)).join('\n');
+    final hints = <Hint>[];
+    final returns = _returns.allMatches(code).length;
+    if (returns > 0) hints.add(Hint(HintKind.returns, count: returns));
+    if (_branches.hasMatch(code)) hints.add(const Hint(HintKind.branches));
+    if (_loops.hasMatch(code)) hints.add(const Hint(HintKind.loops));
+    if (_errors.hasMatch(code)) hints.add(const Hint(HintKind.errors));
+    if (_throws.hasMatch(code)) hints.add(const Hint(HintKind.throws));
+    if (_async.hasMatch(code)) hints.add(const Hint(HintKind.async));
+    if (_state.hasMatch(code)) hints.add(const Hint(HintKind.state));
+    final calls = <String>{};
+    for (final m in _call.allMatches(code)) {
+      final name = m.group(1)!;
+      if (!_notCalls.contains(name)) calls.add(name);
+      if (calls.length == 3) break;
+    }
+    if (calls.isNotEmpty) {
+      hints.add(Hint(HintKind.calls, names: calls.toList()));
+    }
+    return hints;
+  }
+
+  List<CardDraft> _locateCards(
+    SourceFile file,
+    List<Fragment> fragments,
+    int repoId,
+  ) {
+    final named = fragments
+        .where((f) => f.kind != FragmentKind.paragraph)
+        .toList();
+    if (named.length < 3) return const [];
+    final labels = named.map((f) => f.label).toSet();
+    if (labels.length < named.length) return const [];
+    final counts = <String, int>{};
+    for (final l in file.lines) {
+      counts[l.trim()] = (counts[l.trim()] ?? 0) + 1;
+    }
+    final random = SeededRandom('${file.path}|locate');
+    final order = random.shuffled(List.generate(named.length, (i) => i));
+    final result = <CardDraft>[];
+    for (final index in order) {
+      if (result.length == 2) break;
+      final target = named[index];
+      int? probe;
+      for (
+        var n = target.startLine + target.headerLines;
+        n <= target.endLine;
+        n++
+      ) {
+        final t = file.line(n).trim();
+        if (t.length >= 12 &&
+            t.length <= 120 &&
+            counts[t] == 1 &&
+            !isCommentLine(file.line(n)) &&
+            isMeaningful(t)) {
+          probe = n;
+          break;
+        }
+      }
+      if (probe == null) continue;
+      final others = random
+          .shuffled([
+            for (final f in named)
+              if (f != target) f.label,
+          ])
+          .take(3);
+      final choices = random.shuffled([target.label, ...others]);
+      final hash = fnv64('locate|${file.line(probe).trim()}|${target.label}');
+      result.add(
+        CardDraft(
+          cardId: fnv64('$repoId|${file.path}|$hash'),
+          kind: CardKind.locate,
+          path: file.path,
+          startLine: target.startLine,
+          endLine: target.endLine,
+          fragmentHash: hash,
+          payload: CardPayload(
+            label: target.label,
+            fragmentKind: target.kind,
+            recognition: target.recognition,
+            languageId: file.language.id,
+            probeLine: probe,
+            choices: choices,
+            answer: choices.indexOf(target.label),
+          ),
+        ),
+      );
+    }
+    return result;
+  }
+}
+
+/// A user-selected range that becomes a fragment of its own.
+Fragment manualFragment(SourceFile file, int start, int end) {
+  final first = file
+      .range(start, end)
+      .firstWhere(isMeaningful, orElse: () => file.line(start));
+  var label = first.trim();
+  if (label.length > 90) label = '${label.substring(0, 89)}…';
+  return Fragment(
+    startLine: start,
+    endLine: end,
+    label: label,
+    kind: FragmentKind.manual,
+    recognition: Recognition.manual,
+  );
+}
+
+/// Language of a file, honoring a user override.
+Language effectiveLanguage(String path, String? override) =>
+    override == null ? detectLanguage(path) : languageById(override);

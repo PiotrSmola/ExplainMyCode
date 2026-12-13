@@ -1,0 +1,311 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../../core/platform.dart';
+import '../../../l10n/strings.dart';
+import '../../projects/domain/repo_ref.dart';
+import '../../source/domain/language.dart';
+import '../../source/ui/code_view.dart';
+import '../data/card_repository.dart';
+import '../domain/cards.dart';
+import '../domain/fragments.dart';
+
+/// Placeholder for hidden text. Its length does not depend on the answer.
+const hiddenMark = '▒▒▒▒▒▒▒▒';
+
+final platformProvider = Provider<PlatformBridge>(
+  (ref) => const PlatformBridge(),
+);
+
+/// Text size multiplier for code, adjustable in settings.
+final codeScaleProvider = StateProvider<double>((ref) => 1);
+
+/// Whether long code lines wrap, adjustable in settings.
+final codeWrapProvider = StateProvider<bool>((ref) => false);
+
+/// Shows one card. Before [revealed] the hidden text is not part of the
+/// widget tree at all, so it cannot leak through selection, the clipboard or
+/// the accessibility tree.
+class CardView extends ConsumerWidget {
+  const CardView({
+    super.key,
+    required this.card,
+    required this.revealed,
+    this.choice,
+    this.onChoice,
+  });
+
+  final LoadedCard card;
+  final bool revealed;
+
+  /// Selected option of a locate card.
+  final int? choice;
+  final ValueChanged<int>? onChoice;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final t = Strings.of(context)!;
+    final theme = Theme.of(context);
+    final p = card.payload;
+    final c = card.card;
+    final language = languageById(p.languageId);
+    final scale = ref.watch(codeScaleProvider);
+    final wrap = ref.watch(codeWrapProvider);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          c.path,
+          style: theme.textTheme.labelLarge?.copyWith(
+            color: theme.colorScheme.primary,
+          ),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          [
+            t.lineRange(c.startLine, c.endLine),
+            language.label,
+            _recognitionLabel(t, p.recognition),
+          ].join(' • '),
+          style: theme.textTheme.bodySmall,
+        ),
+        const SizedBox(height: 12),
+        Text(
+          _question(t, card.kind, p, language),
+          style: theme.textTheme.titleLarge,
+        ),
+        const SizedBox(height: 12),
+        ..._body(context, t, scale, wrap),
+        if (revealed) ...[
+          const SizedBox(height: 12),
+          _RevealFooter(card: card),
+        ],
+      ],
+    );
+  }
+
+  List<Widget> _body(BuildContext context, Strings t, double scale, bool wrap) {
+    final p = card.payload;
+    final c = card.card;
+    final fragment = card.fragment;
+    final theme = Theme.of(context);
+
+    List<CodeLine> fullLines({Set<int> highlight = const {}}) => [
+      for (var i = 0; i < fragment.length; i++)
+        CodeLine(
+          c.startLine + i,
+          fragment[i],
+          highlight: highlight.contains(c.startLine + i),
+        ),
+    ];
+
+    switch (card.kind) {
+      case CardKind.recall:
+      case CardKind.condition:
+        final masked = p.masked.toSet();
+        if (revealed) {
+          return [
+            CodeView(
+              lines: fullLines(highlight: masked),
+              scale: scale,
+              wrap: wrap,
+            ),
+          ];
+        }
+        return [
+          CodeView(
+            scale: scale,
+            wrap: wrap,
+            lines: [
+              for (var i = 0; i < fragment.length; i++)
+                if (masked.contains(c.startLine + i))
+                  _maskedLine(c.startLine + i, fragment[i], p, t)
+                else
+                  CodeLine(c.startLine + i, fragment[i]),
+            ],
+          ),
+        ];
+      case CardKind.explain:
+      case CardKind.section:
+        final visible = p.visibleLines.clamp(1, fragment.length);
+        if (revealed) {
+          return [CodeView(lines: fullLines(), scale: scale, wrap: wrap)];
+        }
+        return [
+          CodeView(
+            scale: scale,
+            wrap: wrap,
+            lines: [
+              for (var i = 0; i < visible; i++)
+                CodeLine(c.startLine + i, fragment[i]),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            t.hiddenLines(fragment.length - visible),
+            style: theme.textTheme.bodySmall,
+          ),
+        ];
+      case CardKind.locate:
+        final probe = p.probeLine!;
+        return [
+          CodeView(
+            scale: scale,
+            wrap: wrap,
+            lines: [CodeLine(probe, card.lines[probe - 1].trim())],
+          ),
+          const SizedBox(height: 12),
+          RadioGroup<int>(
+            groupValue: choice,
+            onChanged: (value) {
+              if (!revealed && value != null) onChoice?.call(value);
+            },
+            child: Column(
+              children: [
+                for (var i = 0; i < p.choices.length; i++)
+                  RadioListTile<int>(
+                    key: ValueKey('choice-$i'),
+                    value: i,
+                    enabled: !revealed,
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(
+                      p.choices[i],
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        fontFamily: 'monospace',
+                      ),
+                    ),
+                    secondary: revealed && i == p.answer
+                        ? Icon(
+                            Icons.check_circle,
+                            color: theme.colorScheme.primary,
+                            semanticLabel: t.correctAnswer,
+                          )
+                        : null,
+                  ),
+              ],
+            ),
+          ),
+          if (revealed) ...[
+            const SizedBox(height: 8),
+            CodeView(
+              lines: fullLines(highlight: {probe}),
+              scale: scale,
+              wrap: wrap,
+            ),
+          ],
+        ];
+    }
+  }
+
+  CodeLine _maskedLine(int number, String line, CardPayload p, Strings t) {
+    if (card.kind == CardKind.condition &&
+        p.maskStart != null &&
+        p.maskEnd != null &&
+        p.maskEnd! <= line.length) {
+      final before = line.substring(0, p.maskStart!);
+      final after = line.substring(p.maskEnd!);
+      final open = line.substring(p.maskStart!).startsWith('(') ? '(' : '';
+      final close = open.isEmpty ? '' : ')';
+      return CodeLine(
+        number,
+        '$before$open$hiddenMark$close$after',
+        semanticLabel: '$before ${t.hiddenCondition} $after',
+      );
+    }
+    final indent = line.substring(0, line.length - line.trimLeft().length);
+    return CodeLine(number, '$indent$hiddenMark', semanticLabel: t.hiddenLine);
+  }
+}
+
+class _RevealFooter extends ConsumerWidget {
+  const _RevealFooter({required this.card});
+
+  final LoadedCard card;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final t = Strings.of(context)!;
+    final theme = Theme.of(context);
+    final p = card.payload;
+    final c = card.card;
+    final repo = card.repository;
+    final hints = p.hints;
+    final url = RepoRef(
+      repo.owner,
+      repo.name,
+    ).blobUrl(c.commitSha, c.path, startLine: c.startLine, endLine: c.endLine);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (card.kind == CardKind.explain && hints.isNotEmpty) ...[
+          Text(t.selfCheck, style: theme.textTheme.titleSmall),
+          for (final h in hints)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Icon(Icons.check_box_outline_blank, size: 18),
+                  const SizedBox(width: 8),
+                  Expanded(child: Text(_hintText(t, h))),
+                ],
+              ),
+            ),
+          const SizedBox(height: 8),
+        ],
+        if (card.kind == CardKind.explain || card.kind == CardKind.section)
+          Text(t.compareYourAnswer, style: theme.textTheme.bodySmall),
+        if (!repo.builtIn)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              key: const ValueKey('open-github'),
+              icon: const Icon(Icons.open_in_new),
+              label: Text(t.openOnGitHub),
+              onPressed: () async {
+                final ok = await ref.read(platformProvider).openGitHub(url);
+                if (!ok && context.mounted) {
+                  ScaffoldMessenger.of(context)
+                      .showSnackBar(SnackBar(content: Text(t.cannotOpenLink)));
+                }
+              },
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+String _question(Strings t, CardKind kind, CardPayload p, Language language) =>
+    switch (kind) {
+      CardKind.recall =>
+        language.category == FileCategory.config ? t.qRecallConfig : t.qRecall,
+      CardKind.condition => t.qCondition,
+      CardKind.explain => switch (language.category) {
+        FileCategory.code when p.fragmentKind != FragmentKind.paragraph =>
+          t.qExplainCode,
+        FileCategory.config => t.qExplainConfig,
+        _ => t.qExplainText,
+      },
+      CardKind.section => t.qSection(p.label),
+      CardKind.locate => t.qLocate,
+    };
+
+String _recognitionLabel(Strings t, Recognition r) => switch (r) {
+  Recognition.text => t.recognitionText,
+  Recognition.heuristic => t.recognitionHeuristic,
+  Recognition.parser => t.recognitionParser,
+  Recognition.manual => t.recognitionManual,
+};
+
+String _hintText(Strings t, Hint h) => switch (h.kind) {
+  HintKind.returns => t.hintReturns(h.count),
+  HintKind.branches => t.hintBranches,
+  HintKind.loops => t.hintLoops,
+  HintKind.errors => t.hintErrors,
+  HintKind.throws => t.hintThrows,
+  HintKind.async => t.hintAsync,
+  HintKind.calls => t.hintCalls(h.names.join(', ')),
+  HintKind.state => t.hintState,
+};

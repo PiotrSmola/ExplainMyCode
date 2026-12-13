@@ -11,14 +11,10 @@ import '../../source/ui/source_viewer_screen.dart';
 import '../application/providers.dart';
 import '../data/library_repository.dart';
 import '../domain/repo_models.dart';
+import '../../study/application/providers.dart';
+import '../../study/ui/project_study_panel.dart';
 import 'file_picker_screen.dart';
 import 'import_flow.dart';
-
-/// Hook for later stages to add study actions to the project screen.
-final projectExtrasProvider =
-    Provider<List<Widget Function(BuildContext context, Repository repo)>>(
-      (ref) => const [],
-    );
 
 class ProjectScreen extends ConsumerWidget {
   const ProjectScreen({super.key, required this.repoId});
@@ -40,7 +36,6 @@ class ProjectScreen extends ConsumerWidget {
       );
     }
     final files = ref.watch(studyFilesProvider(repoId)).value ?? const [];
-    final extras = ref.watch(projectExtrasProvider);
     return Scaffold(
       appBar: AppBar(
         title: Text(repo.name),
@@ -72,7 +67,7 @@ class ProjectScreen extends ConsumerWidget {
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
               children: [
                 _ProjectHeader(repo: repo),
-                for (final build in extras) build(context, repo),
+                ProjectStudyPanel(repo: repo),
                 const SizedBox(height: 16),
                 Text(
                   t.studyFiles,
@@ -274,6 +269,14 @@ class _StudyFileTile extends ConsumerWidget {
                     subtitle:
                         '${repo.owner}/${repo.name} • ${shortSha(repo.activeCommit ?? '')}',
                     lines: splitLines(text),
+                    onCreateCards: (start, end) => ref
+                        .read(cardRepositoryProvider)
+                        .addManualCards(
+                          repoId: repo.repoId,
+                          path: file.path,
+                          startLine: start,
+                          endLine: end,
+                        ),
                   ),
                 ),
               );
@@ -287,6 +290,34 @@ class _StudyFileTile extends ConsumerWidget {
               await library.setPinned(repo.repoId, file.path, !file.pinned);
             case 'remove':
               await library.removeStudyFile(repo.repoId, file.path);
+            case 'language':
+              if (!context.mounted) return;
+              final chosen = await showDialog<String>(
+                context: context,
+                builder: (context) => SimpleDialog(
+                  title: Text(t.chooseLanguage),
+                  children: [
+                    SimpleDialogOption(
+                      onPressed: () => Navigator.pop(context, ''),
+                      child: Text(
+                        t.detectAutomatically(detectLanguage(file.path).label),
+                      ),
+                    ),
+                    for (final l in languages)
+                      SimpleDialogOption(
+                        onPressed: () => Navigator.pop(context, l.id),
+                        child: Text(l.label),
+                      ),
+                  ],
+                ),
+              );
+              if (chosen == null) return;
+              await library.setLanguageOverride(
+                repo.repoId,
+                file.path,
+                chosen.isEmpty ? null : chosen,
+              );
+              await ref.read(cardRepositoryProvider).syncProject(repo.repoId);
           }
         },
         itemBuilder: (context) => [
@@ -294,6 +325,7 @@ class _StudyFileTile extends ConsumerWidget {
             value: 'pin',
             child: Text(file.pinned ? t.unpinFile : t.pinFile),
           ),
+          PopupMenuItem(value: 'language', child: Text(t.changeLanguage)),
           PopupMenuItem(value: 'remove', child: Text(t.removeFile)),
         ],
       ),

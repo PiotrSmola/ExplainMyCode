@@ -142,7 +142,7 @@ Dane bezpośrednio z publicznego GitHub REST. Bez płatnych kluczy, przetwarzani
 
   **Odbiór.** Odłącz sieć. Otwórz pobrany plik. Przerwane odświeżenie ma zachować poprzednią poprawną wersję.
 
-- [ ] **E04 • Karty niezależne od języka**
+- [x] **E04 • Karty niezależne od języka**
 
   Generuj zakresy, maskowanie i pytania opisowe. Dodaj ręczny zakres i ćwiczenia z dokumentacji.
 
@@ -226,6 +226,7 @@ Po uruchomieniu startera zacznij E01. Nie uzależniaj pierwszej sesji od parsera
 - E01. Parser przyjmuje też `http://`, `www.github.com` i adres bez schematu, zawsze buduje żądania do api.github.com. Zarezerwowane ścieżki GitHuba (orgs, settings, topics…) są odrzucane jako „nie repozytorium”. Segmenty `.`/`..` są odrzucane przed parsowaniem Uri, bo Uri je po cichu rozwiązuje. Demonstracja startera jest dostępna jako „Wypróbuj na przykładzie”.
 - E02. `GitHubRestSource` na `dart:io HttpClient` przez interfejs `HttpTransport`: tylko GET na https://api.github.com, nagłówki Accept, `X-GitHub-Api-Version: 2022-11-28`, User-Agent aplikacji, bez Authorization i ciasteczek. Łączenie identycznych żądań, ETag/If-None-Match dla metadanych i commitu, cache blobów po SHA w pamięci. Limity: 8 MiB drzewa po dekompresji, 100 tys. wpisów, 256 KiB na plik, 3 przekierowania wyłącznie w obrębie api.github.com. Drzewo > 256 KiB parsowane w osobnym izolacie. Obcięte lub za duże drzewo → przeglądanie pojedynczych katalogów z prefiksem. Pobieranie plików po kolei, limit/brak sieci zatrzymuje resztę, ale zachowuje już pobrane. Na start wybór do 3 plików, propozycje z różnych katalogów.
 - E03. Drift 2.28.2, schemaVersion 1 zawiera od razu wszystkie tabele z REALIZACJA.md (także sesje, notatki, nagrania i preferencje), więc do pierwszego wydania nie ma migracji. `onUpgrade` rzuca wyjątek, dopóki nie powstanie pierwszy krok z testem zachowania danych. Pliki do nauki (`study_files`) są śledzone po ścieżce, treść (`sources`) po SHA blobu. Aktywna wersja zmienia się dopiero po zapisaniu tekstu; „Dodaj pliki” w istniejącym projekcie przegląda zapisaną wersję, a nie najnowszą, żeby sesja nie mieszała commitów. Limit cache usuwa najdawniej używane, nieprzypięte źródła poza bieżącą sesją.
+- E04. Generator kart jest heurystyczny i niezależny od języka: dopasowanie nawiasów z pominięciem napisów i komentarzy, wcięcia (Python, YAML), nagłówki Markdown/rst, sekcje konfiguracji, a w ostateczności akapity. Odrzucane są bloki importów, same komentarze i nagłówki licencji. Rodzaje kart: odtwórz linię, co robi fragment (z podpowiedziami), warunek, znajdź w pliku (wybór z 4 miejsc, maks. 2 na plik), sekcja dokumentacji. ID karty = FNV-1a 64 z repo, ścieżki, rodzaju i treści fragmentu, więc przesunięty, niezmieniony kod zachowuje harmonogram, a zmieniony trafia do archiwum. Ukryty tekst nie istnieje w drzewie widżetów ani w semantyce przed odsłonięciem. Ręczny zakres 2–30 linii w podglądzie pliku. Link „Otwórz na GitHubie” idzie przez kanał natywny, który przyjmuje tylko https://github.com.
 - Praca na GitHubie: issue na etap (#2–#11), gałąź `feat/E0x-…`, PR ze squash merge po zielonym `tool/check.sh`.
 
 ## Dokumenty robocze
