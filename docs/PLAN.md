@@ -130,7 +130,7 @@ Dane bezpośrednio z publicznego GitHub REST. Bez płatnych kluczy, przetwarzani
 
   **Odbiór.** Przyjmij adres innego właściciela, wariant .git i ukośnik. Odrzuć inny host i dane uwierzytelniające.
 
-- [ ] **E02 • Klient GitHuba**
+- [x] **E02 • Klient GitHuba**
 
   Połącz projekt, konkretny commit, drzewo i pobieranie wybranych plików. Dodaj ograniczenia rozmiaru i liczniki.
 
@@ -224,6 +224,7 @@ Po uruchomieniu startera zacznij E01. Nie uzależniaj pierwszej sesji od parsera
 ## Ustalenia z realizacji
 
 - E01. Parser przyjmuje też `http://`, `www.github.com` i adres bez schematu, zawsze buduje żądania do api.github.com. Zarezerwowane ścieżki GitHuba (orgs, settings, topics…) są odrzucane jako „nie repozytorium”. Segmenty `.`/`..` są odrzucane przed parsowaniem Uri, bo Uri je po cichu rozwiązuje. Demonstracja startera jest dostępna jako „Wypróbuj na przykładzie”.
+- E02. `GitHubRestSource` na `dart:io HttpClient` przez interfejs `HttpTransport`: tylko GET na https://api.github.com, nagłówki Accept, `X-GitHub-Api-Version: 2022-11-28`, User-Agent aplikacji, bez Authorization i ciasteczek. Łączenie identycznych żądań, ETag/If-None-Match dla metadanych i commitu, cache blobów po SHA w pamięci. Limity: 8 MiB drzewa po dekompresji, 100 tys. wpisów, 256 KiB na plik, 3 przekierowania wyłącznie w obrębie api.github.com. Drzewo > 256 KiB parsowane w osobnym izolacie. Obcięte lub za duże drzewo → przeglądanie pojedynczych katalogów z prefiksem. Pobieranie plików po kolei, limit/brak sieci zatrzymuje resztę, ale zachowuje już pobrane. Na start wybór do 3 plików, propozycje z różnych katalogów.
 - Praca na GitHubie: issue na etap (#2–#11), gałąź `feat/E0x-…`, PR ze squash merge po zielonym `tool/check.sh`.
 
 ## Dokumenty robocze

@@ -5,6 +5,9 @@ import '../../../l10n/strings.dart';
 import '../application/providers.dart';
 import '../domain/repo_models.dart';
 import '../domain/repo_ref.dart';
+import '../application/file_downloader.dart';
+import 'downloaded_files_screen.dart';
+import 'file_picker_screen.dart';
 import 'messages.dart';
 
 /// Shows metadata of a repository before anything else is downloaded.
@@ -36,7 +39,43 @@ class RepoPreviewScreen extends ConsumerWidget {
                   const SizedBox(height: 12),
                 ],
                 switch (metadata) {
-                  AsyncData(:final value) => MetadataCard(metadata: value),
+                  AsyncData(:final value) => Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      MetadataCard(metadata: value),
+                      const SizedBox(height: 16),
+                      FilledButton.icon(
+                        key: const ValueKey('choose-files'),
+                        icon: const Icon(Icons.checklist),
+                        label: Text(t.chooseFiles),
+                        onPressed: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => FilePickerScreen(
+                              repo: repo,
+                              metadata: value,
+                              onDownload: (context, browser, files) async {
+                                final outcome = await downloadFiles(
+                                  ref.read(repoSourceProvider),
+                                  repo,
+                                  files,
+                                );
+                                if (!context.mounted) return;
+                                await Navigator.of(context).push(
+                                  MaterialPageRoute<void>(
+                                    builder: (_) => DownloadedFilesScreen(
+                                      repo: repo,
+                                      head: browser.head,
+                                      outcome: outcome,
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                   AsyncError(:final error) => ErrorPanel(
                     message: errorText(context, error),
                     onRetry: () => ref.invalidate(repoMetadataProvider(repo)),

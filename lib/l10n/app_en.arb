@@ -28,16 +28,34 @@
   "deepLinkNotice": "The link points to a subpage. The repository opens from its root on the default branch.",
   "loadingMetadata": "Reading repository information…",
   "defaultBranch": "Default branch: {branch}",
-  "@defaultBranch": {"placeholders": {"branch": {"type": "String"}}},
+  "@defaultBranch": {
+    "placeholders": {
+      "branch": {
+        "type": "String"
+      }
+    }
+  },
   "license": "License: {name}",
-  "@license": {"placeholders": {"name": {"type": "String"}}},
+  "@license": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "noLicense": "No license detected. Public access does not grant the right to reuse the code.",
   "archived": "Archived",
   "fork": "Fork",
   "errorNotFound": "No public repository was found at this address.",
   "errorNotPublic": "This repository is not public.",
   "errorRateLimited": "The GitHub request limit is used up. Try again after {time}. Meanwhile you can study saved cards.",
-  "@errorRateLimited": {"placeholders": {"time": {"type": "String"}}},
+  "@errorRateLimited": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
   "errorRateLimitedNoTime": "The GitHub request limit is used up. Try again later. Meanwhile you can study saved cards.",
   "errorForbidden": "GitHub refused access (403).",
   "errorNetwork": "No connection to GitHub. Check the network.",
@@ -46,5 +64,99 @@
   "errorTooLarge": "The response is larger than the app allows.",
   "errorInvalidResponse": "Unexpected response from the server.",
   "errorCancelled": "Cancelled.",
-  "errorUnexpected": "Something went wrong."
+  "errorUnexpected": "Something went wrong.",
+  "chooseFiles": "Choose files",
+  "loadingTree": "Reading the file list…",
+  "emptyRepo": "This repository has no commits yet. Choose another address.",
+  "noTextFiles": "No text files to study were found. The repository may contain only binary files.",
+  "commitLabel": "version {sha}",
+  "@commitLabel": {
+    "placeholders": {
+      "sha": {
+        "type": "String"
+      }
+    }
+  },
+  "treePartial": "The file list is too large to read at once. Browse directories: each opened directory costs one request.",
+  "suggested": "Suggested",
+  "rootDirectory": "Repository root",
+  "parentDirectory": "Up one level",
+  "directoryEmpty": "Nothing to show here with the current filters.",
+  "fileCount": "{count, plural, =1{1 file} other{{count} files}}",
+  "@fileCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "filterTests": "Tests",
+  "filterVendor": "Dependencies",
+  "filterBuild": "Build output",
+  "filterGenerated": "Generated",
+  "skipSymlink": "symbolic link",
+  "skipSubmodule": "submodule",
+  "skipBinary": "binary file",
+  "skipMinified": "minified",
+  "skipLockfile": "lock file",
+  "skipSecret": "may contain secrets",
+  "skipGenerated": "generated",
+  "skipTooLarge": "too large",
+  "skipEmpty": "empty",
+  "alreadyStored": "already saved",
+  "selectedCount": "Selected {count} of {max}",
+  "@selectedCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "selectionLimit": "You can pick up to {max} files at a time.",
+  "@selectionLimit": {
+    "placeholders": {
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "downloadFiles": "{count, plural, =0{Download} =1{Download 1 file} other{Download {count} files}}",
+  "@downloadFiles": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "requestsLeft": "Requests left: {remaining}/{limit}, reset at {time}",
+  "@requestsLeft": {
+    "placeholders": {
+      "remaining": {
+        "type": "int"
+      },
+      "limit": {
+        "type": "int"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "downloadedTitle": "Downloaded files",
+  "lineCount": "{count, plural, =1{1 line} other{{count} lines}}",
+  "@lineCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "decodeEmpty": "empty file",
+  "decodeBinary": "binary content",
+  "decodeLfs": "Git LFS pointer: the real file is stored outside the repository",
+  "decodeEncoding": "encodings other than UTF-8 are not supported",
+  "wrapLines": "Wrap lines"
 }

@@ -1,0 +1,171 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../../../app/theme.dart';
+import '../../../l10n/strings.dart';
+
+/// Full file listing with original line numbers, built lazily so that large
+/// files stay responsive.
+class SourceViewerScreen extends StatefulWidget {
+  const SourceViewerScreen({
+    super.key,
+    required this.title,
+    required this.lines,
+    this.subtitle,
+    this.initialLine,
+    this.highlight,
+    this.actions = const [],
+  });
+
+  final String title;
+  final String? subtitle;
+  final List<String> lines;
+
+  /// 1-based line to scroll to.
+  final int? initialLine;
+
+  /// 1-based inclusive range to highlight.
+  final (int, int)? highlight;
+  final List<Widget> actions;
+
+  @override
+  State<SourceViewerScreen> createState() => _SourceViewerScreenState();
+}
+
+class _SourceViewerScreenState extends State<SourceViewerScreen> {
+  bool _wrap = false;
+  late final ScrollController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = ScrollController();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Strings.of(context)!;
+    final style = codeStyle(context);
+    final scheme = Theme.of(context).colorScheme;
+    final lineHeight =
+        (style.fontSize ?? 14) *
+        (style.height ?? 1.4) *
+        MediaQuery.textScalerOf(context).scale(1);
+    final digits = '${widget.lines.length}'.length;
+    final charWidth =
+        (style.fontSize ?? 14) *
+        0.62 *
+        MediaQuery.textScalerOf(context).scale(1);
+    final gutter = (digits + 1) * charWidth + 8;
+    final longest = widget.lines.fold<int>(
+      0,
+      (m, l) => l.length > m ? l.length : m,
+    );
+
+    if (widget.initialLine != null && !_wrap) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (_controller.hasClients && _controller.offset == 0) {
+          final target = (widget.initialLine! - 3) * lineHeight;
+          _controller.jumpTo(
+            target.clamp(0, _controller.position.maxScrollExtent),
+          );
+        }
+      });
+    }
+
+    Widget line(int index) {
+      final number = index + 1;
+      final range = widget.highlight;
+      final highlighted =
+          range != null && number >= range.$1 && number <= range.$2;
+      final text = widget.lines[index];
+      return Container(
+        color: highlighted ? scheme.tertiaryContainer : null,
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            ExcludeSemantics(
+              child: SizedBox(
+                width: gutter,
+                child: Text(
+                  '$number',
+                  textAlign: TextAlign.right,
+                  style: style.copyWith(color: scheme.onSurfaceVariant),
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                text.isEmpty ? ' ' : text,
+                style: style,
+                softWrap: _wrap,
+                overflow: _wrap ? null : TextOverflow.visible,
+                maxLines: _wrap ? null : 1,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    final list = ListView.builder(
+      controller: _controller,
+      itemCount: widget.lines.length,
+      itemExtent: _wrap ? null : lineHeight,
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      itemBuilder: (context, index) => line(index),
+    );
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(widget.title, overflow: TextOverflow.ellipsis),
+            if (widget.subtitle != null)
+              Text(
+                widget.subtitle!,
+                style: Theme.of(context).textTheme.bodySmall,
+                overflow: TextOverflow.ellipsis,
+              ),
+          ],
+        ),
+        actions: [
+          IconButton(
+            tooltip: t.wrapLines,
+            isSelected: _wrap,
+            icon: const Icon(Icons.wrap_text),
+            onPressed: () => setState(() => _wrap = !_wrap),
+          ),
+          ...widget.actions,
+        ],
+      ),
+      body: SafeArea(
+        child: _wrap
+            ? list
+            : LayoutBuilder(
+                builder: (context, constraints) {
+                  final width = gutter + 36 + longest * charWidth;
+                  return SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: SizedBox(
+                      width: width < constraints.maxWidth
+                          ? constraints.maxWidth
+                          : width,
+                      height: constraints.maxHeight,
+                      child: list,
+                    ),
+                  );
+                },
+              ),
+      ),
+    );
+  }
+}

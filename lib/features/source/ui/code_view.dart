@@ -1,0 +1,87 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../../../app/theme.dart';
+
+/// One line of code with its original number.
+class CodeLine {
+  const CodeLine(this.number, this.text, {this.highlight = false});
+
+  final int number;
+  final String text;
+  final bool highlight;
+}
+
+/// Read-only code listing with line numbers. Long lines either wrap or
+/// scroll horizontally. Content is plain text: nothing is interpreted.
+class CodeView extends StatelessWidget {
+  const CodeView({
+    super.key,
+    required this.lines,
+    this.wrap = false,
+    this.scale = 1,
+    this.selectable = true,
+  });
+
+  final List<CodeLine> lines;
+  final bool wrap;
+  final double scale;
+  final bool selectable;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = codeStyle(context, scale: scale);
+    final scheme = Theme.of(context).colorScheme;
+    final numberStyle = style.copyWith(color: scheme.onSurfaceVariant);
+    final digits = lines.isEmpty ? 1 : '${lines.last.number}'.length;
+
+    Widget row(CodeLine line) {
+      final text = selectable
+          ? SelectableText(line.text.isEmpty ? ' ' : line.text, style: style)
+          : Text(
+              line.text.isEmpty ? ' ' : line.text,
+              style: style,
+              softWrap: wrap,
+            );
+      return Container(
+        color: line.highlight ? scheme.tertiaryContainer : null,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: wrap ? MainAxisSize.max : MainAxisSize.min,
+          children: [
+            ExcludeSemantics(
+              child: SizedBox(
+                width: (digits + 1) * (style.fontSize ?? 14) * 0.62 + 8,
+                child: Text(
+                  '${line.number}',
+                  style: numberStyle,
+                  textAlign: TextAlign.right,
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            if (wrap) Expanded(child: text) else text,
+          ],
+        ),
+      );
+    }
+
+    final column = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [for (final line in lines) row(line)],
+    );
+    return Container(
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
+      width: double.infinity,
+      child: wrap
+          ? column
+          : SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: column,
+            ),
+    );
+  }
+}
