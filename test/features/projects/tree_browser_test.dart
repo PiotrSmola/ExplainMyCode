@@ -19,8 +19,9 @@ class TruncatingSource extends FakeRepoSource {
     CancelToken? cancel,
   }) async {
     calls.add('tree $treeSha recursive=$recursive prefix=$prefix');
-    if (recursive)
+    if (recursive) {
       return RepoTree(sha: treeSha, entries: const [], truncated: true);
+    }
     TreeEntry e(String name, TreeEntryType type) => TreeEntry(
       path: '$prefix$name',
       type: type,
