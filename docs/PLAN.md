@@ -124,7 +124,7 @@ Dane bezpośrednio z publicznego GitHub REST. Bez płatnych kluczy, przetwarzani
 
 ## Wersja osobista
 
-- [ ] **E01 • Dowolny publiczny link**
+- [x] **E01 • Dowolny publiczny link**
 
   Parser adresu, formularz, interfejs klienta i testy na fikcyjnych odpowiedziach.
 
@@ -220,6 +220,11 @@ Po uruchomieniu startera zacznij E01. Nie uzależniaj pierwszej sesji od parsera
 - [Parser Dart](https://pub.dev/documentation/analyzer/latest/dart_analysis_utilities/parseString.html)
 - [Licencja analizatora](https://pub.dev/packages/analyzer/license)
 - [Nagrywanie na Androidzie](https://developer.android.com/media/platform/mediarecorder)
+
+## Ustalenia z realizacji
+
+- E01. Parser przyjmuje też `http://`, `www.github.com` i adres bez schematu, zawsze buduje żądania do api.github.com. Zarezerwowane ścieżki GitHuba (orgs, settings, topics…) są odrzucane jako „nie repozytorium”. Segmenty `.`/`..` są odrzucane przed parsowaniem Uri, bo Uri je po cichu rozwiązuje. Demonstracja startera jest dostępna jako „Wypróbuj na przykładzie”.
+- Praca na GitHubie: issue na etap (#2–#11), gałąź `feat/E0x-…`, PR ze squash merge po zielonym `tool/check.sh`.
 
 ## Dokumenty robocze
 
