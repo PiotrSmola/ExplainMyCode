@@ -645,5 +645,62 @@
       }
     }
   },
-  "deleteRecordingsTitle": "Delete all recordings?"
+  "deleteRecordingsTitle": "Delete all recordings?",
+  "filterAll": "All",
+  "filterDue": "Due",
+  "filterNew": "New",
+  "filterLearned": "Learned",
+  "filterFlagged": "Reported",
+  "searchCards": "Search cards",
+  "searchCardsHint": "File, name or card type",
+  "clearSearch": "Clear search",
+  "cardsShown": "{count, plural, =0{No cards shown} =1{1 card shown} other{{count} cards shown}}",
+  "noCardsMatch": "No cards match the search and filters.",
+  "noFlaggedCards": "No reported cards. Cards you report during a session appear here.",
+  "clearFilters": "Clear filters",
+  "restoreCard": "Restore the card",
+  "cardRestored": "The card is back in sessions.",
+  "yourDataTitle": "Your data",
+  "exportTitle": "Export notes and ratings",
+  "exportSettingsHint": "A copy of your own notes and answers, without code.",
+  "exportIntro": "Save a copy of what you wrote and how you answered. The file stays where you put it; the app does not send it anywhere.",
+  "exportNotes": "My notes",
+  "exportRatings": "Answers and schedule",
+  "exportRatingsHint": "Grades, review dates and the next review.",
+  "exportRefs": "Where the card comes from",
+  "exportRefsHint": "Repository name, file path and line numbers.",
+  "exportNeverTitle": "Never included",
+  "exportNever": "Downloaded code, card text and answer recordings.",
+  "exportQuoteWarning": "Notes are copied as you wrote them. If you pasted code from someone else's repository into a note, check its licence before sharing the file.",
+  "exportSummary": "{cards, plural, =1{1 card} other{{cards} cards}}, {notes, plural, =0{no notes} =1{1 note} other{{notes} notes}}",
+  "exportNothing": "Nothing to export yet. Answer a card or write a note first.",
+  "exportChooseSomething": "Choose notes, answers or both.",
+  "exportMarkdown": "Save as Markdown",
+  "exportJson": "Save as JSON",
+  "exportSaved": "File saved.",
+  "exportCancelled": "Saving cancelled.",
+  "exportFailed": "The file could not be saved.",
+  "exportFileTitle": "ExplainMyCode – notes and ratings",
+  "exportFileDate": "Exported",
+  "exportFileNote": "Note",
+  "exportFileReviews": "Reviews",
+  "exportFileDue": "next review",
+  "exportFileProject": "Project",
+  "@cardsShown": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@exportSummary": {
+    "placeholders": {
+      "cards": {
+        "type": "int"
+      },
+      "notes": {
+        "type": "int"
+      }
+    }
+  }
 }

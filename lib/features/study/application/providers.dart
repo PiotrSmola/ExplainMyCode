@@ -19,6 +19,12 @@ final projectCardsProvider = StreamProvider.family<List<StudyCard>, int>(
   (ref, repoId) => ref.watch(cardRepositoryProvider).watchProjectCards(repoId),
 );
 
+final browsableCardsProvider = StreamProvider.autoDispose
+    .family<List<StudyCard>, int>(
+      (ref, repoId) =>
+          ref.watch(cardRepositoryProvider).watchBrowsableCards(repoId),
+    );
+
 final loadedCardProvider = FutureProvider.autoDispose
     .family<LoadedCard?, String>(
       (ref, cardId) => ref.watch(cardRepositoryProvider).load(cardId),

@@ -49,8 +49,6 @@ class CodeView extends StatelessWidget {
               excludeSemantics: true,
               child: Text(line.text, style: style, softWrap: wrap),
             )
-          : selectable
-          ? SelectableText(line.text.isEmpty ? ' ' : line.text, style: style)
           : Text(
               line.text.isEmpty ? ' ' : line.text,
               style: style,
@@ -63,12 +61,14 @@ class CodeView extends StatelessWidget {
           mainAxisSize: wrap ? MainAxisSize.max : MainAxisSize.min,
           children: [
             ExcludeSemantics(
-              child: SizedBox(
-                width: (digits + 1) * (style.fontSize ?? 14) * 0.62 + 8,
-                child: Text(
-                  '${line.number}',
-                  style: numberStyle,
-                  textAlign: TextAlign.right,
+              child: SelectionContainer.disabled(
+                child: SizedBox(
+                  width: (digits + 1) * (style.fontSize ?? 14) * 0.62 + 8,
+                  child: Text(
+                    '${line.number}',
+                    style: numberStyle,
+                    textAlign: TextAlign.right,
+                  ),
                 ),
               ),
             ),
@@ -79,10 +79,14 @@ class CodeView extends StatelessWidget {
       );
     }
 
-    final column = Column(
+    Widget column = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [for (final line in lines) row(line)],
     );
+    // One selection area for the whole listing: several lines can be
+    // selected at once and screen readers see plain text, not one text
+    // field per line. Line numbers are left out of the selection.
+    if (selectable) column = SelectionArea(child: column);
     return Container(
       decoration: BoxDecoration(
         color: scheme.surfaceContainerHighest,

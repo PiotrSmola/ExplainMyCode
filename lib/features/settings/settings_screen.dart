@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/version.dart';
 import '../../core/format.dart';
 import '../../l10n/strings.dart';
+import '../backup/ui/export_screen.dart';
 import '../projects/application/providers.dart';
 import '../interview/application/providers.dart';
 import 'settings.dart';
@@ -158,6 +159,19 @@ class SettingsScreen extends ConsumerWidget {
                       style: theme.textTheme.bodySmall,
                     ),
                   ),
+                section(t.yourDataTitle),
+                ListTile(
+                  key: const ValueKey('open-export'),
+                  leading: const Icon(Icons.ios_share),
+                  title: Text(t.exportTitle),
+                  subtitle: Text(t.exportSettingsHint),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const ExportScreen(),
+                    ),
+                  ),
+                ),
                 section(t.recordingsTitle),
                 ListTile(
                   key: const ValueKey('recordings-usage'),

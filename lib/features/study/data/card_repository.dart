@@ -280,6 +280,29 @@ class CardRepository {
         CardsCompanion(status: Value(status)),
       );
 
+  /// Brings a flagged card back: to learning if it was reviewed before,
+  /// otherwise to new cards.
+  Future<void> restore(String cardId) => db.customUpdate(
+    "UPDATE cards SET status = CASE WHEN reps > 0 THEN 'active' ELSE 'new' END "
+    "WHERE card_id = ? AND status = 'flagged'",
+    variables: [Variable.withString(cardId)],
+    updates: {db.cards},
+  );
+
+  /// Cards shown in the card browser: studied, new and flagged ones.
+  Stream<List<StudyCard>> watchBrowsableCards(int repoId) =>
+      (db.select(db.cards)
+            ..where(
+              (c) =>
+                  c.repoId.equals(repoId) &
+                  c.status.isIn(['new', 'active', 'flagged']),
+            )
+            ..orderBy([
+              (c) => OrderingTerm.asc(c.path),
+              (c) => OrderingTerm.asc(c.startLine),
+            ]))
+          .watch();
+
   Stream<List<StudyCard>> watchProjectCards(int repoId) =>
       (db.select(db.cards)
             ..where(

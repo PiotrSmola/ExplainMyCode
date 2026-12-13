@@ -1,9 +1,10 @@
 # ExplainMyCode • stan prac
 
-- Etap **E08** zakończony (gałąź `feat/E08-interview`, issue #9). Działa tryb rozmowy próbnej: pytania otwarte, nagranie odpowiedzi (natywny MediaRecorder, max 90 s), odsłuch, kasowanie, ocena jak w sesji; nagrania w ustawieniach.
-- Kontrole: analiza bez uwag, 109 testów (magazyn nagrań, przepływ: uprawnienie po dotknięciu, nagranie, limit, odsłuch, usunięcie, odmowa uprawnienia). Kotlin skompilowany w buildzie release (arm64).
-- Niezweryfikowane: nagrywanie i odtwarzanie na prawdziwym telefonie (emulator/telefon niedostępny w tym środowisku).
-- Następny krok **E09** (#10): filtry i wyszukiwanie kart, przywracanie zgłoszonych, eksport własnych notatek i ocen (bez treści kodu), przegląd dostępności.
+- Etap **E09** zakończony (gałąź `feat/E09-comfort-privacy`, issue #10). Przeglądarka kart: wyszukiwanie, filtry stanu i rodzaju, przywracanie zgłoszonych kart. Eksport własnych notatek i ocen (Markdown/JSON) przez systemowy wybór pliku, bez kodu i nagrań.
+- Dostępność: automatyczny przegląd głównych ekranów (cele dotyku, etykiety, kontrast; jasny i ciemny motyw; czcionka 200% na 320 dp). Naprawione przepełnienia przy dużej czcionce, kod czytany bez numerów linii.
+- Kontrole: analiza bez uwag, testy filtrów, przywracania, eksportu (brak linii źródła w pliku), przepływy ekranów, dostępność. Kotlin (zapis pliku) skompilowany w buildzie release.
+- Niezweryfikowane: systemowy wybór pliku i TalkBack na prawdziwym telefonie.
+- Następny krok **E10** (#11): testy graniczne repozytoriów, własna ikona, README i notatki wydania, wersja 0.1.0-beta.1, APK z SHA-256.
 
 Zakres stały: 0 zł, Android, prywatne dane lokalne. ExplainMyCode przyjmuje link do dowolnego publicznego repo na github.com. Pobiera wybrane pliki anonimowo przez publiczny REST. Bez logowania, tokenów, listy dopuszczonych repo, ograniczenia do Darta, importu ZIP i wykonywania pobranego kodu. Przy limicie nauka z lokalnych kart. Pytania powstają lokalnie z tekstu i opcjonalnie składni. Źródło ustaleń: PLAN.md. Technika: REALIZACJA.md. Polecenia: WARSZTAT.md.
 

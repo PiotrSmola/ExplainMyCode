@@ -9,6 +9,7 @@ import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
     private var audio: AudioBridge? = null
+    private val documents = DocumentSaver(this)
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -17,6 +18,12 @@ class MainActivity : FlutterActivity() {
             .setMethodCallHandler { call, result ->
                 when (call.method) {
                     "openUrl" -> result.success(openUrl(call.argument<String>("url")))
+                    "saveDocument" -> documents.save(
+                        call.argument<String>("name"),
+                        call.argument<String>("mime"),
+                        call.argument<String>("text"),
+                        result,
+                    )
                     else -> result.notImplemented()
                 }
             }
@@ -25,6 +32,12 @@ class MainActivity : FlutterActivity() {
     override fun onPause() {
         audio?.onPause()
         super.onPause()
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (!documents.onActivityResult(requestCode, resultCode, data)) {
+            super.onActivityResult(requestCode, resultCode, data)
+        }
     }
 
     override fun onRequestPermissionsResult(
