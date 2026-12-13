@@ -147,7 +147,12 @@ class SessionRepository {
     if (queue.isEmpty) return null;
     await (db.update(db.sessions)..where((s) => s.status.equals('active')))
         .write(const SessionsCompanion(status: Value('abandoned')));
-    final id = 's${now.microsecondsSinceEpoch}';
+    // Time based, but unique even if the clock repeats or goes back.
+    var micros = now.microsecondsSinceEpoch;
+    while (await session('s$micros') != null) {
+      micros++;
+    }
+    final id = 's$micros';
     await db
         .into(db.sessions)
         .insert(

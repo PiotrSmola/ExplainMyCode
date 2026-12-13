@@ -1,7 +1,7 @@
 name: explain_my_code
 description: Code revision with public GitHub repositories.
 publish_to: none
-version: 0.0.1+1
+version: 0.1.0-beta.1+2
 
 environment:
   sdk: ^3.14.0

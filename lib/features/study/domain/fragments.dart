@@ -113,6 +113,120 @@ bool isCommentLine(String line) => _commentStart.hasMatch(line);
 
 bool isMeaningful(String line) => !isBlank(line) && !isPunctuationOnly(line);
 
+const _hashCommentLanguages = {
+  'python',
+  'ruby',
+  'shell',
+  'r',
+  'powershell',
+  'elixir',
+};
+const _slashCommentLanguages = {
+  'dart',
+  'javascript',
+  'typescript',
+  'java',
+  'kotlin',
+  'swift',
+  'go',
+  'rust',
+  'c',
+  'cpp',
+  'csharp',
+  'php',
+  'scala',
+  'groovy',
+  'css',
+};
+const _tripleQuoteLanguages = {
+  'python',
+  'dart',
+  'kotlin',
+  'scala',
+  'groovy',
+  'swift',
+  'java',
+};
+const _backtickLanguages = {'javascript', 'typescript', 'go'};
+
+/// Lines of a code file that hold prose rather than code: comment lines and
+/// lines that start inside a block comment or a multi-line string, such as
+/// docstrings. 1-based. Cards never hide or analyse them as code.
+Set<int> proseLines(SourceFile file) {
+  final result = <int>{};
+  if (file.language.category != FileCategory.code) return result;
+  final id = file.language.id;
+  final hashComments = _hashCommentLanguages.contains(id);
+  final slashComments = _slashCommentLanguages.contains(id);
+  final tripleQuotes = _tripleQuoteLanguages.contains(id);
+  final backticks = _backtickLanguages.contains(id);
+  var inBlockComment = false;
+  String? quote;
+  final lines = file.lines;
+  for (var i = 0; i < lines.length; i++) {
+    final line = lines[i];
+    if (inBlockComment || quote != null || isCommentLine(line)) {
+      result.add(i + 1);
+    }
+    var j = 0;
+    while (j < line.length) {
+      final ch = line[j];
+      final next = j + 1 < line.length ? line[j + 1] : '';
+      if (inBlockComment) {
+        if (ch == '*' && next == '/') {
+          inBlockComment = false;
+          j += 2;
+          continue;
+        }
+        j++;
+        continue;
+      }
+      if (quote != null) {
+        if (ch == r'\') {
+          j += 2;
+          continue;
+        }
+        if (line.startsWith(quote, j)) {
+          j += quote.length;
+          quote = null;
+          continue;
+        }
+        j++;
+        continue;
+      }
+      if (hashComments && ch == '#') break;
+      if (slashComments && ch == '/' && next == '/') break;
+      if (slashComments && ch == '/' && next == '*') {
+        inBlockComment = true;
+        j += 2;
+        continue;
+      }
+      if (ch == '"' || ch == "'" || ch == '`') {
+        if (tripleQuotes && ch != '`' && line.startsWith(ch * 3, j)) {
+          quote = ch * 3;
+          j += 3;
+          continue;
+        }
+        if (ch == '`' && backticks) {
+          quote = '`';
+          j++;
+          continue;
+        }
+        // A one-line string: skip to its closing quote.
+        var k = j + 1;
+        while (k < line.length && line[k] != ch) {
+          if (line[k] == r'\') k++;
+          k++;
+        }
+        j = k + 1;
+        continue;
+      }
+      j++;
+    }
+  }
+  return result;
+}
+
 List<Fragment> _filter(SourceFile file, List<Fragment> fragments) {
   final code = file.language.category == FileCategory.code;
   return fragments.where((f) {
@@ -133,6 +247,7 @@ List<Fragment> _filter(SourceFile file, List<Fragment> fragments) {
 
 String _labelOf(String line) {
   var label = line.trim().replaceAll(RegExp(r'\s+'), ' ');
+  if (label.startsWith('}')) label = label.substring(1).trim();
   if (label.endsWith('{')) label = label.substring(0, label.length - 1).trim();
   if (label.endsWith(':') && !label.startsWith('#')) {
     label = label.substring(0, label.length - 1).trim();
@@ -251,6 +366,55 @@ List<BraceRange> braceRanges(List<String> lines) {
   return ranges;
 }
 
+/// Opening minus closing parentheses outside strings and line comments.
+int _parenBalance(String line) {
+  var balance = 0;
+  String? quote;
+  for (var j = 0; j < line.length; j++) {
+    final ch = line[j];
+    if (quote != null) {
+      if (ch == r'\') {
+        j++;
+      } else if (ch == quote) {
+        quote = null;
+      }
+      continue;
+    }
+    if (ch == '/' && j + 1 < line.length && line[j + 1] == '/') break;
+    if (ch == '"' || ch == "'" || ch == '`') {
+      quote = ch;
+    } else if (ch == '(') {
+      balance++;
+    } else if (ch == ')') {
+      balance--;
+    }
+  }
+  return balance;
+}
+
+final _braceContinuation = RegExp(r'^\s*\}\s*(else|catch|finally|on\s)');
+
+/// Joins `} else {`, `} catch` and `} finally` parts with the statement they
+/// continue, so a card shows the whole `if` or `try`, when it still fits.
+List<(int, int, String)> _mergeChains(
+  List<String> lines,
+  List<(int, int, String)> blocks,
+) {
+  final sorted = [...blocks]..sort((a, b) => a.$1.compareTo(b.$1));
+  final merged = <(int, int, String)>[];
+  for (final b in sorted) {
+    if (_braceContinuation.hasMatch(lines[b.$1 - 1])) {
+      final i = merged.lastIndexWhere((m) => m.$2 == b.$1);
+      if (i >= 0 && b.$2 - merged[i].$1 + 1 <= maxFragmentLines) {
+        merged[i] = (merged[i].$1, b.$2, merged[i].$3);
+        continue;
+      }
+    }
+    merged.add(b);
+  }
+  return merged;
+}
+
 class BraceAdapter implements CodeAdapter {
   const BraceAdapter();
 
@@ -274,12 +438,14 @@ class BraceAdapter implements CodeAdapter {
         header = lines[k - 1];
       }
       // Multi-line signatures: walk back while the previous line continues
-      // a parameter list.
+      // a parameter list or a parenthesis is still open.
       var start = headerLine;
-      while (start > 1) {
+      var balance = _parenBalance(header);
+      while (start > 1 && headerLine - start < 30) {
         final prev = lines[start - 2].trimRight();
-        if (prev.endsWith(',') || prev.endsWith('(')) {
+        if (balance < 0 || prev.endsWith(',') || prev.endsWith('(')) {
           start--;
+          balance += _parenBalance(prev);
         } else {
           break;
         }
@@ -291,7 +457,8 @@ class BraceAdapter implements CodeAdapter {
       final length = r.close - start + 1;
       final label = _labelOf(signature);
       final headerCount = headerLine - start + 1;
-      if (_controlHeader.hasMatch(header)) {
+      if (_controlHeader.hasMatch(header) ||
+          _controlHeader.hasMatch(lines[start - 1])) {
         blocks.add((start, r.close, label));
         continue;
       }
@@ -310,10 +477,12 @@ class BraceAdapter implements CodeAdapter {
         }
         continue;
       }
+      // `constructor ({` opens a destructured parameter, not the body.
       final looksLikeFunction =
           signature.contains('(') &&
               !_dataHeader.hasMatch(header.trimRight()) ||
-          _accessorHeader.hasMatch(header);
+          _accessorHeader.hasMatch(header) &&
+              !header.trimRight().endsWith('({');
       if (!looksLikeFunction) continue;
       if (_fits(length)) {
         functions.add(
@@ -332,7 +501,7 @@ class BraceAdapter implements CodeAdapter {
     }
 
     final inner = <Fragment>[];
-    for (final (start, end, label) in blocks) {
+    for (final (start, end, label) in _mergeChains(lines, blocks)) {
       final owner = longFunctions
           .where((f) => f.$1 < start && f.$2 >= end)
           .fold<(int, int, String)?>(
@@ -371,8 +540,31 @@ final _pyBlock = RegExp(
 
 int _indentOf(String line) => line.length - line.trimLeft().length;
 
+const _pyContinuation = {'elif', 'else', 'except', 'finally'};
+final _pyClause = RegExp(r'^(\s*)(elif|else|except|finally)\b.*:\s*(#.*)?$');
+
 class IndentAdapter implements CodeAdapter {
   const IndentAdapter();
+
+  /// Extends a statement over its `elif`, `else`, `except` and `finally`
+  /// clauses while the whole statement fits in one card.
+  int _chainEnd(List<String> lines, int end, int indent, int start) {
+    var result = end;
+    var k = result;
+    while (true) {
+      while (k < lines.length && isBlank(lines[k])) {
+        k++;
+      }
+      if (k >= lines.length) break;
+      final clause = _pyClause.firstMatch(lines[k]);
+      if (clause == null || _indentOf(lines[k]) != indent) break;
+      final clauseEnd = _suiteEnd(lines, k + 1, indent);
+      if (clauseEnd - start + 1 > maxFragmentLines) break;
+      result = clauseEnd;
+      k = result;
+    }
+    return result;
+  }
 
   /// End line of the suite that starts after [start] (1-based).
   int _suiteEnd(List<String> lines, int start, int indent) {
@@ -412,10 +604,15 @@ class IndentAdapter implements CodeAdapter {
       while (header < lines.length &&
           def != null &&
           !lines[header - 1].trimRight().endsWith(':') &&
-          header - i < 8) {
+          header - i < 30) {
         header++;
       }
-      final end = _suiteEnd(lines, header, indent);
+      if (block != null && _pyContinuation.contains(block.group(2))) {
+        // Part of an earlier statement, joined to it below when it fits.
+        continue;
+      }
+      var end = _suiteEnd(lines, header, indent);
+      if (block != null) end = _chainEnd(lines, end, indent, i + 1);
       var start = i + 1;
       while (start > 1 &&
           lines[start - 2].trimLeft().startsWith('@') &&
