@@ -1,0 +1,25 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../core/cancel.dart';
+import '../data/repo_source.dart';
+import '../domain/repo_models.dart';
+import '../domain/repo_ref.dart';
+
+/// The only gateway to the network. Tests override it with a fake.
+final repoSourceProvider = Provider<RepoSource>(
+  (ref) => throw UnimplementedError('The GitHub client arrives in E02'),
+);
+
+/// Metadata of one repository. Leaving the screen cancels the request.
+final repoMetadataProvider = FutureProvider.autoDispose
+    .family<RepoMetadata, RepoRef>((ref, repo) async {
+      final cancel = CancelToken();
+      ref.onDispose(cancel.cancel);
+      final metadata = await ref
+          .watch(repoSourceProvider)
+          .metadata(repo, cancel: cancel);
+      if (metadata.isPrivate) {
+        throw const RepoSourceException(RepoErrorKind.notPublic);
+      }
+      return metadata;
+    });
