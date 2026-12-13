@@ -62,7 +62,12 @@ class StudyTab extends ConsumerWidget {
                             style: theme.textTheme.titleMedium,
                           ),
                           const SizedBox(height: 12),
-                          Row(
+                          // Wraps instead of overflowing with large text.
+                          Wrap(
+                            alignment: WrapAlignment.spaceBetween,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            spacing: 8,
+                            runSpacing: 8,
                             children: [
                               TextButton(
                                 key: const ValueKey('abandon-session'),
@@ -71,7 +76,6 @@ class StudyTab extends ConsumerWidget {
                                     .abandon(active.id),
                                 child: Text(t.endSession),
                               ),
-                              const Spacer(),
                               FilledButton.icon(
                                 key: const ValueKey('resume-session'),
                                 icon: const Icon(Icons.play_arrow),
