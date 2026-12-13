@@ -6,6 +6,7 @@ import 'dart:convert';
 
 import '../../../core/hash.dart';
 import '../../source/domain/language.dart';
+import '../../changes/domain/line_diff.dart';
 import 'fragments.dart';
 
 /// Bumped when generation rules change in a way that alters cards.
@@ -26,10 +27,29 @@ enum CardKind {
 
   /// Summarize a documentation section from its heading.
   section,
+
+  /// Explain how a change between versions alters behaviour.
+  change,
 }
 
 /// Self-check prompts shown after the answer is revealed.
-enum HintKind { returns, branches, loops, errors, throws, async, calls, state }
+enum HintKind {
+  returns,
+  branches,
+  loops,
+  errors,
+  throws,
+  async,
+  calls,
+  state,
+  conditionChanged,
+  valueChanged,
+  errorHandlingChanged,
+  returnChanged,
+  callsChanged,
+  removedOnly,
+  addedOnly,
+}
 
 class Hint {
   const Hint(this.kind, {this.count = 0, this.names = const []});
@@ -66,6 +86,10 @@ class CardPayload {
     this.choices = const [],
     this.answer,
     this.hints = const [],
+    this.before = const [],
+    this.beforeStart,
+    this.changedOld = const [],
+    this.changedNew = const [],
   });
 
   factory CardPayload.fromJson(String source) {
@@ -86,6 +110,10 @@ class CardPayload {
         for (final h in (json['hints'] as List?) ?? const [])
           Hint.fromJson(h as Map<String, Object?>),
       ],
+      before: [...((json['before'] as List?) ?? const []).cast<String>()],
+      beforeStart: json['bs'] as int?,
+      changedOld: [...((json['co'] as List?) ?? const []).cast<int>()],
+      changedNew: [...((json['cn'] as List?) ?? const []).cast<int>()],
     );
   }
 
@@ -110,6 +138,15 @@ class CardPayload {
   final int? answer;
   final List<Hint> hints;
 
+  /// Previous text of a changed part, kept in the card so it stays readable
+  /// after the old version is removed from the cache.
+  final List<String> before;
+  final int? beforeStart;
+
+  /// Changed line numbers in the old and in the new version.
+  final List<int> changedOld;
+  final List<int> changedNew;
+
   String toJson() => jsonEncode({
     'label': label,
     'fk': fragmentKind.name,
@@ -123,6 +160,10 @@ class CardPayload {
     if (choices.isNotEmpty) 'choices': choices,
     'answer': ?answer,
     if (hints.isNotEmpty) 'hints': [for (final h in hints) h.toJson()],
+    if (before.isNotEmpty) 'before': before,
+    'bs': ?beforeStart,
+    if (changedOld.isNotEmpty) 'co': changedOld,
+    if (changedNew.isNotEmpty) 'cn': changedNew,
   });
 }
 
@@ -512,3 +553,122 @@ Fragment manualFragment(SourceFile file, int start, int end) {
 /// Language of a file, honoring a user override.
 Language effectiveLanguage(String path, String? override) =>
     override == null ? detectLanguage(path) : languageById(override);
+
+// Change cards
+
+final _commentOnly = RegExp(r'^\s*(//|#|/?\*|--|;|<!--|$)');
+
+bool _meaningfulChange(Iterable<String> lines) =>
+    lines.any((l) => !_commentOnly.hasMatch(l));
+
+final _literal = RegExp(r'''\b\d+(\.\d+)?\b|'[^']*'|"[^"]*"''');
+
+const _keywords = {
+  'if',
+  'for',
+  'while',
+  'switch',
+  'catch',
+  'return',
+  'function',
+  'elif',
+  'print',
+  'super',
+  'this',
+  'new',
+};
+
+/// Self-check prompts for a change, from the removed and added lines.
+List<Hint> changeHints(List<String> removed, List<String> added) {
+  bool any(List<String> lines, RegExp re) => lines.any(re.hasMatch);
+  final hints = <Hint>[];
+  if (removed.isEmpty) hints.add(const Hint(HintKind.addedOnly));
+  if (added.isEmpty) hints.add(const Hint(HintKind.removedOnly));
+  if (any(removed, _branches) || any(added, _branches)) {
+    hints.add(const Hint(HintKind.conditionChanged));
+  }
+  if (any(removed, _returns) || any(added, _returns)) {
+    hints.add(const Hint(HintKind.returnChanged));
+  }
+  if (any(removed, _errors) ||
+      any(added, _errors) ||
+      any(removed, _throws) ||
+      any(added, _throws)) {
+    hints.add(const Hint(HintKind.errorHandlingChanged));
+  }
+  Set<String> literals(List<String> lines) => {
+    for (final l in lines)
+      for (final m in _literal.allMatches(l)) m[0]!,
+  };
+  final oldValues = literals(removed);
+  final newValues = literals(added);
+  if (removed.isNotEmpty &&
+      added.isNotEmpty &&
+      (oldValues.difference(newValues).isNotEmpty ||
+          newValues.difference(oldValues).isNotEmpty)) {
+    hints.add(const Hint(HintKind.valueChanged));
+  }
+  Set<String> calls(List<String> lines) => {
+    for (final l in lines)
+      for (final m in _call.allMatches(l))
+        if (!_keywords.contains(m[1])) m[1]!,
+  };
+  final newCalls = calls(added).difference(calls(removed));
+  if (newCalls.isNotEmpty) {
+    hints.add(Hint(HintKind.callsChanged, names: newCalls.take(3).toList()));
+  }
+  return hints;
+}
+
+/// Cards for parts of a file that changed between two stored versions.
+/// Very large or comment-only changes are skipped.
+List<CardDraft> changeDrafts({
+  required int repoId,
+  required String path,
+  required Language language,
+  required List<String> before,
+  required List<String> after,
+  int maxCards = 3,
+}) {
+  final diff = diffLines(before, after);
+  if (diff.approximate || !diff.hasChanges) return const [];
+  final drafts = <CardDraft>[];
+  for (final hunk in diff.hunks(context: 2)) {
+    final removed = [for (final l in hunk.removed) l.text];
+    final added = [for (final l in hunk.added) l.text];
+    if (!_meaningfulChange([...removed, ...added])) continue;
+    final range = hunk.newRange;
+    if (range == null || range.$2 - range.$1 + 1 > 30) continue;
+    if (removed.length > 30) continue;
+    final oldSide = [
+      for (final l in hunk.lines)
+        if (l.type != DiffType.added) l,
+    ];
+    final hash = fnv64(
+      'change|${normalizeFragment(removed)}|${normalizeFragment(added)}',
+    );
+    drafts.add(
+      CardDraft(
+        cardId: fnv64('$repoId|$path|$hash'),
+        kind: CardKind.change,
+        path: path,
+        startLine: range.$1,
+        endLine: range.$2,
+        fragmentHash: hash,
+        payload: CardPayload(
+          label: path,
+          fragmentKind: FragmentKind.block,
+          recognition: Recognition.text,
+          languageId: language.id,
+          hints: changeHints(removed, added),
+          before: [for (final l in oldSide) l.text],
+          beforeStart: oldSide.isEmpty ? null : oldSide.first.oldLine,
+          changedOld: [for (final l in hunk.removed) l.oldLine!],
+          changedNew: [for (final l in hunk.added) l.newLine!],
+        ),
+      ),
+    );
+    if (drafts.length >= maxCards) break;
+  }
+  return drafts;
+}

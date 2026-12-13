@@ -15,6 +15,7 @@ import '../../study/application/providers.dart';
 import '../../study/ui/project_study_panel.dart';
 import 'file_picker_screen.dart';
 import 'import_flow.dart';
+import '../../changes/ui/changes_screen.dart';
 import '../../structure/ui/import_graph_screen.dart';
 import '../../structure/ui/folder_map_screen.dart';
 
@@ -54,10 +55,28 @@ class ProjectScreen extends ConsumerWidget {
           ),
           PopupMenuButton<String>(
             key: const ValueKey('project-menu'),
-            onSelected: (value) {
-              if (value == 'delete') _confirmDelete(context, ref, repo);
+            onSelected: (value) => switch (value) {
+              'update' => checkForUpdates(context, ref, repo),
+              'compare' => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => ChangesScreen(repoId: repo.repoId),
+                ),
+              ),
+              _ => _confirmDelete(context, ref, repo),
             },
             itemBuilder: (context) => [
+              if (!repo.builtIn)
+                PopupMenuItem(
+                  key: const ValueKey('check-updates'),
+                  value: 'update',
+                  child: Text(t.checkForUpdates),
+                ),
+              if (!repo.builtIn)
+                PopupMenuItem(
+                  key: const ValueKey('compare-versions'),
+                  value: 'compare',
+                  child: Text(t.compareVersions),
+                ),
               PopupMenuItem(value: 'delete', child: Text(t.deleteProject)),
             ],
           ),

@@ -12,6 +12,7 @@ IconData cardKindIcon(CardKind kind) => switch (kind) {
   CardKind.explain => Icons.psychology_outlined,
   CardKind.locate => Icons.travel_explore,
   CardKind.section => Icons.article_outlined,
+  CardKind.change => Icons.difference_outlined,
 };
 
 String cardKindLabel(Strings t, CardKind kind) => switch (kind) {
@@ -20,6 +21,7 @@ String cardKindLabel(Strings t, CardKind kind) => switch (kind) {
   CardKind.explain => t.kindExplain,
   CardKind.locate => t.kindLocate,
   CardKind.section => t.kindSection,
+  CardKind.change => t.kindChange,
 };
 
 /// All active cards of a project, grouped by file.

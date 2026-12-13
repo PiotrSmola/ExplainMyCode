@@ -58,7 +58,19 @@ class CardRepository {
     var kept = 0;
     var archived = 0;
     for (final file in files) {
-      if (file.blobSha == null || !file.available) continue;
+      if (file.blobSha == null) {
+        // The path no longer exists in the active version.
+        archived +=
+            await (db.update(db.cards)..where(
+                  (c) =>
+                      c.repoId.equals(repoId) &
+                      c.path.equals(file.path) &
+                      c.status.isNotIn(['archived']),
+                ))
+                .write(const CardsCompanion(status: Value('archived')));
+        continue;
+      }
+      if (!file.available) continue;
       final text = await library.sourceText(repoId, file.blobSha!);
       if (text == null) continue;
       final r = await _syncFile(
@@ -134,6 +146,54 @@ class CardRepository {
     return r.added + r.kept;
   }
 
+  /// Adds cards for parts of studied files that differ between two stored
+  /// versions. Both texts must be on the device. Returns the number of new
+  /// cards.
+  Future<int> addChangeCards(
+    int repoId,
+    String fromCommit,
+    String toCommit, {
+    int maxTotal = 10,
+  }) async {
+    final files = await library.studyFiles(repoId);
+    final oldEntries = {
+      for (final e in await library.entries(repoId, fromCommit))
+        e.path: e.blobSha,
+    };
+    final newEntries = {
+      for (final e in await library.entries(repoId, toCommit))
+        e.path: e.blobSha,
+    };
+    var added = 0;
+    for (final file in files) {
+      if (added >= maxTotal) break;
+      final oldBlob = oldEntries[file.path];
+      final newBlob = newEntries[file.path];
+      if (oldBlob == null || newBlob == null || oldBlob == newBlob) continue;
+      final before = await library.sourceText(repoId, oldBlob);
+      final after = await library.sourceText(repoId, newBlob);
+      if (before == null || after == null) continue;
+      final drafts = changeDrafts(
+        repoId: repoId,
+        path: file.path,
+        language: effectiveLanguage(file.path, file.languageOverride),
+        before: splitLines(before),
+        after: splitLines(after),
+        maxCards: (maxTotal - added).clamp(0, 3),
+      );
+      final r = await _store(
+        repoId,
+        toCommit,
+        file.path,
+        newBlob,
+        drafts,
+        archiveMissing: false,
+      );
+      added += r.added;
+    }
+    return added;
+  }
+
   Future<CardSyncResult> _store(
     int repoId,
     String commitSha,
@@ -198,10 +258,11 @@ class CardRepository {
       if (archiveMissing) {
         for (final stale in byId.values) {
           if (stale.status == 'archived') continue;
-          // Manual cards stay as long as their text is unchanged.
+          // Manual and change cards stay as long as their text is unchanged.
           if (stale.blobSha == blobSha &&
-              CardPayload.fromJson(stale.payload).recognition ==
-                  Recognition.manual) {
+              (stale.kind == CardKind.change.name ||
+                  CardPayload.fromJson(stale.payload).recognition ==
+                      Recognition.manual)) {
             continue;
           }
           await (db.update(db.cards)
