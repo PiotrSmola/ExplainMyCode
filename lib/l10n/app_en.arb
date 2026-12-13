@@ -158,5 +158,71 @@
   "decodeBinary": "binary content",
   "decodeLfs": "Git LFS pointer: the real file is stored outside the repository",
   "decodeEncoding": "encodings other than UTF-8 are not supported",
-  "wrapLines": "Wrap lines"
+  "wrapLines": "Wrap lines",
+  "openSavedProject": "Open the saved project",
+  "filesSkipped": "Not saved: {files}",
+  "@filesSkipped": {
+    "placeholders": {
+      "files": {
+        "type": "String"
+      }
+    }
+  },
+  "nothingSaved": "No file could be saved. Choose other files.",
+  "projectMissing": "This project no longer exists on this device.",
+  "deleteProject": "Delete project and local data",
+  "deleteProjectTitle": "Delete {name}?",
+  "@deleteProjectTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "deleteProjectBody": "Downloaded files, cards, review history, notes and recordings of this project will be removed from this device. This cannot be undone.",
+  "delete": "Delete",
+  "addFiles": "Add files",
+  "studyFiles": "Files to study",
+  "noStudyFiles": "No files yet. Add a few files to create cards.",
+  "snapshotLine": "Version {sha} of {branch} • saved {date}",
+  "@snapshotLine": {
+    "placeholders": {
+      "sha": {
+        "type": "String"
+      },
+      "branch": {
+        "type": "String"
+      },
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "partialScope": "Only some directories of this large repository were listed.",
+  "builtInExampleNote": "Built-in example written for this app. It works offline.",
+  "fileMissingInVersion": "not in this version",
+  "availableOffline": "available offline",
+  "notDownloaded": "not downloaded",
+  "pinned": "pinned",
+  "pinFile": "Pin (keep offline)",
+  "unpinFile": "Unpin",
+  "removeFile": "Remove from study",
+  "moreActions": "More actions",
+  "yourProjects": "Your projects",
+  "cardCount": "{count, plural, =0{no cards} =1{1 card} other{{count} cards}}",
+  "@cardCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "dueCount": "{count} due",
+  "@dueCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  }
 }

@@ -1,0 +1,302 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../../core/db/database.dart';
+import '../../../core/format.dart';
+import '../../../l10n/strings.dart';
+import '../../source/domain/language.dart';
+import '../../source/domain/source_text.dart';
+import '../../source/ui/source_viewer_screen.dart';
+import '../application/providers.dart';
+import '../data/library_repository.dart';
+import '../domain/repo_models.dart';
+import 'file_picker_screen.dart';
+import 'import_flow.dart';
+
+/// Hook for later stages to add study actions to the project screen.
+final projectExtrasProvider =
+    Provider<List<Widget Function(BuildContext context, Repository repo)>>(
+      (ref) => const [],
+    );
+
+class ProjectScreen extends ConsumerWidget {
+  const ProjectScreen({super.key, required this.repoId});
+
+  final int repoId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final t = Strings.of(context)!;
+    final project = ref.watch(projectProvider(repoId));
+    final repo = project.value;
+    if (project.isLoading && repo == null) {
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
+    if (repo == null) {
+      return Scaffold(
+        appBar: AppBar(),
+        body: Center(child: Text(t.projectMissing)),
+      );
+    }
+    final files = ref.watch(studyFilesProvider(repoId)).value ?? const [];
+    final extras = ref.watch(projectExtrasProvider);
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(repo.name),
+        actions: [
+          PopupMenuButton<String>(
+            key: const ValueKey('project-menu'),
+            onSelected: (value) {
+              if (value == 'delete') _confirmDelete(context, ref, repo);
+            },
+            itemBuilder: (context) => [
+              PopupMenuItem(value: 'delete', child: Text(t.deleteProject)),
+            ],
+          ),
+        ],
+      ),
+      floatingActionButton: repo.builtIn
+          ? null
+          : FloatingActionButton.extended(
+              key: const ValueKey('add-files'),
+              icon: const Icon(Icons.add),
+              label: Text(t.addFiles),
+              onPressed: () => _addFiles(context, ref, repo, files),
+            ),
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 720),
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+              children: [
+                _ProjectHeader(repo: repo),
+                for (final build in extras) build(context, repo),
+                const SizedBox(height: 16),
+                Text(
+                  t.studyFiles,
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                const SizedBox(height: 4),
+                if (files.isEmpty) Text(t.noStudyFiles),
+                for (final file in files)
+                  _StudyFileTile(repo: repo, file: file),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _addFiles(
+    BuildContext context,
+    WidgetRef ref,
+    Repository repo,
+    List<StudyFileView> files,
+  ) async {
+    final library = ref.read(libraryProvider);
+    final active = repo.activeCommit;
+    final snapshot = active == null
+        ? null
+        : await library.snapshot(repo.repoId, active);
+    if (!context.mounted) return;
+    final metadata = metadataFromRow(repo);
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => FilePickerScreen(
+          repo: metadata.repoRef,
+          metadata: metadata,
+          head: snapshot == null
+              ? null
+              : RepoHead(
+                  commitSha: snapshot.commitSha,
+                  treeSha: snapshot.treeSha,
+                ),
+          alreadyDownloaded: {for (final f in files) f.path},
+          onDownload: importAction(ref, metadata),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _confirmDelete(
+    BuildContext context,
+    WidgetRef ref,
+    Repository repo,
+  ) async {
+    final t = Strings.of(context)!;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(t.deleteProjectTitle(repo.name)),
+        content: Text(t.deleteProjectBody),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(t.cancel),
+          ),
+          FilledButton(
+            key: const ValueKey('confirm-delete'),
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(t.delete),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
+    final navigator = Navigator.of(context);
+    final recordings = await ref
+        .read(libraryProvider)
+        .deleteProject(repo.repoId);
+    await ref.read(recordingCleanerProvider)(recordings);
+    navigator.popUntil((route) => route.isFirst);
+  }
+}
+
+/// Removes recording files after their rows are gone. Replaced in E08.
+final recordingCleanerProvider =
+    Provider<Future<void> Function(List<String> relPaths)>(
+      (ref) => (paths) async {},
+    );
+
+class _ProjectHeader extends ConsumerWidget {
+  const _ProjectHeader({required this.repo});
+
+  final Repository repo;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final t = Strings.of(context)!;
+    final theme = Theme.of(context);
+    final locale = Localizations.localeOf(context).toLanguageTag();
+    final active = repo.activeCommit;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(repo.owner, style: theme.textTheme.labelLarge),
+            Text(repo.name, style: theme.textTheme.headlineSmall),
+            if (repo.description case final d? when d.trim().isNotEmpty) ...[
+              const SizedBox(height: 6),
+              Text(d),
+            ],
+            const SizedBox(height: 8),
+            if (active != null)
+              FutureBuilder(
+                future: ref.read(libraryProvider).snapshot(repo.repoId, active),
+                builder: (context, snap) {
+                  final s = snap.data;
+                  final when = s == null
+                      ? ''
+                      : DateFormat.yMMMd(locale)
+                            .add_Hm()
+                            .format(s.fetchedAtUtc.toLocal());
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        t.snapshotLine(
+                          shortSha(active),
+                          repo.defaultBranch,
+                          when,
+                        ),
+                        style: theme.textTheme.bodySmall,
+                      ),
+                      if (s != null && !s.completeScope)
+                        Text(t.partialScope, style: theme.textTheme.bodySmall),
+                    ],
+                  );
+                },
+              ),
+            Text(
+              repo.builtIn
+                  ? t.builtInExampleNote
+                  : repo.licenseName == null
+                  ? t.noLicense
+                  : t.license(repo.licenseName!),
+              style: theme.textTheme.bodySmall,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _StudyFileTile extends ConsumerWidget {
+  const _StudyFileTile({required this.repo, required this.file});
+
+  final Repository repo;
+  final StudyFileView file;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final t = Strings.of(context)!;
+    final locale = Localizations.localeOf(context).toLanguageTag();
+    final language = file.languageOverride != null
+        ? languageById(file.languageOverride!)
+        : detectLanguage(file.path);
+    final status = file.blobSha == null
+        ? t.fileMissingInVersion
+        : file.available
+        ? t.availableOffline
+        : t.notDownloaded;
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      leading: Icon(
+        file.available ? Icons.offline_pin_outlined : Icons.cloud_off_outlined,
+        semanticLabel: status,
+      ),
+      title: Text(file.path),
+      subtitle: Text(
+        [
+          language.label,
+          if (file.size != null) formatBytes(file.size!, locale),
+          status,
+          if (file.pinned) t.pinned,
+        ].join(' • '),
+      ),
+      onTap: !file.available
+          ? null
+          : () async {
+              final text = await ref
+                  .read(libraryProvider)
+                  .sourceText(repo.repoId, file.blobSha!);
+              if (text == null || !context.mounted) return;
+              await Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => SourceViewerScreen(
+                    title: file.path.split('/').last,
+                    subtitle:
+                        '${repo.owner}/${repo.name} • ${shortSha(repo.activeCommit ?? '')}',
+                    lines: splitLines(text),
+                  ),
+                ),
+              );
+            },
+      trailing: PopupMenuButton<String>(
+        tooltip: t.moreActions,
+        onSelected: (value) async {
+          final library = ref.read(libraryProvider);
+          switch (value) {
+            case 'pin':
+              await library.setPinned(repo.repoId, file.path, !file.pinned);
+            case 'remove':
+              await library.removeStudyFile(repo.repoId, file.path);
+          }
+        },
+        itemBuilder: (context) => [
+          PopupMenuItem(
+            value: 'pin',
+            child: Text(file.pinned ? t.unpinFile : t.pinFile),
+          ),
+          PopupMenuItem(value: 'remove', child: Text(t.removeFile)),
+        ],
+      ),
+    );
+  }
+}

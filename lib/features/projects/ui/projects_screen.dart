@@ -5,7 +5,9 @@ import 'package:flutter/services.dart';
 import '../../../l10n/strings.dart';
 import '../../demo/demo_screen.dart';
 import '../domain/repo_ref.dart';
+import '../application/providers.dart';
 import 'messages.dart';
+import 'project_screen.dart';
 import 'repo_preview_screen.dart';
 
 class ProjectsScreen extends ConsumerWidget {
@@ -24,6 +26,8 @@ class ProjectsScreen extends ConsumerWidget {
               padding: const EdgeInsets.all(16),
               children: [
                 const AddProjectForm(),
+                const SizedBox(height: 24),
+                const ProjectList(),
                 const SizedBox(height: 16),
                 OutlinedButton.icon(
                   key: const ValueKey('try-example'),
@@ -142,6 +146,51 @@ class _AddProjectFormState extends State<AddProjectForm> {
             ),
           ],
         ),
+      ],
+    );
+  }
+}
+
+/// Saved projects, available without a network connection.
+class ProjectList extends ConsumerWidget {
+  const ProjectList({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final t = Strings.of(context)!;
+    final projects = ref.watch(projectsProvider).value ?? const [];
+    if (projects.isEmpty) return const SizedBox.shrink();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(t.yourProjects, style: Theme.of(context).textTheme.titleLarge),
+        const SizedBox(height: 4),
+        for (final p in projects)
+          Card(
+            margin: const EdgeInsets.symmetric(vertical: 4),
+            child: ListTile(
+              key: ValueKey('project-${p.repository.repoId}'),
+              leading: Icon(
+                p.repository.builtIn
+                    ? Icons.school_outlined
+                    : Icons.folder_outlined,
+              ),
+              title: Text('${p.repository.owner}/${p.repository.name}'),
+              subtitle: Text(
+                [
+                  t.fileCount(p.fileCount),
+                  t.cardCount(p.cardCount),
+                  if (p.dueCount > 0) t.dueCount(p.dueCount),
+                ].join(' • '),
+              ),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => ProjectScreen(repoId: p.repository.repoId),
+                ),
+              ),
+            ),
+          ),
       ],
     );
   }

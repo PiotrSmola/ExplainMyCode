@@ -1,6 +1,8 @@
 /// Immutable data returned by a repository source.
 library;
 
+import 'repo_ref.dart';
+
 class RepoMetadata {
   const RepoMetadata({
     required this.id,
@@ -31,6 +33,8 @@ class RepoMetadata {
   final int sizeKb;
 
   String get fullName => '$owner/$name';
+
+  RepoRef get repoRef => RepoRef(owner, name);
 }
 
 /// Latest commit of a branch together with its root tree.

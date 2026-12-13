@@ -1,0 +1,211 @@
+import 'package:explain_my_code/core/clock.dart';
+import 'package:drift/drift.dart' hide isNull, isNotNull;
+import 'package:explain_my_code/core/db/database.dart';
+import 'package:explain_my_code/features/projects/application/project_importer.dart';
+import 'package:explain_my_code/features/projects/application/tree_browser.dart';
+import 'package:explain_my_code/features/projects/data/library_repository.dart';
+import 'package:explain_my_code/features/projects/data/repo_source.dart';
+import 'package:explain_my_code/features/projects/domain/repo_models.dart';
+import 'package:explain_my_code/features/source/domain/file_filter.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import '../../helpers/fake_repo_source.dart';
+import '../../helpers/test_app.dart';
+
+const head1 = RepoHead(commitSha: 'c1c1c1c1', treeSha: 't1t1t1t1');
+
+TreeEntry entry(String path, String sha, {int size = 10}) => TreeEntry(
+  path: path,
+  type: TreeEntryType.blob,
+  mode: '100644',
+  sha: sha,
+  size: size,
+);
+
+void main() {
+  late AppDatabase db;
+  late LibraryRepository library;
+  final clock = FixedClock(DateTime.utc(2026, 3, 1, 9));
+
+  setUp(() {
+    db = memoryDatabase();
+    library = LibraryRepository(db, clock: clock);
+  });
+  tearDown(() => db.close());
+
+  test('schema version 1 creates every table', () async {
+    final rows = await db
+        .customSelect("SELECT name FROM sqlite_master WHERE type = 'table'")
+        .get();
+    final names = rows.map((r) => r.read<String>('name')).toSet();
+    expect(
+      names,
+      containsAll([
+        'repositories',
+        'snapshots',
+        'entries',
+        'sources',
+        'study_files',
+        'cards',
+        'reviews',
+        'sessions',
+        'notes',
+        'recordings',
+        'preferences',
+      ]),
+    );
+    expect(db.schemaVersion, 1);
+  });
+
+  test('snapshot, sources and activation build the offline library', () async {
+    await library.saveSnapshot(
+      metadata: sampleMetadata,
+      head: head1,
+      entries: [
+        entry('src/a.py', 'blobA', size: 5),
+        entry('README.md', 'blobR'),
+      ],
+      complete: true,
+    );
+    expect((await library.repository(42))!.activeCommit, isNull);
+    await library.saveSources(42, [
+      const DownloadedSource('src/a.py', 'blobA', 'x = 1'),
+    ]);
+    await library.activate(42, head1.commitSha);
+
+    final files = await library.studyFiles(42);
+    expect(files.single.path, 'src/a.py');
+    expect(files.single.available, isTrue);
+    expect(files.single.size, 5);
+    expect(await library.sourceText(42, 'blobA'), 'x = 1');
+
+    final projects = await library.watchProjects().first;
+    expect(projects.single.fileCount, 1);
+    expect(projects.single.repository.licenseSpdx, 'MIT');
+  });
+
+  test('deleting a project removes all of its rows', () async {
+    await library.saveSnapshot(
+      metadata: sampleMetadata,
+      head: head1,
+      entries: [entry('a.py', 'b1')],
+      complete: true,
+    );
+    await library.saveSources(42, [const DownloadedSource('a.py', 'b1', 'x')]);
+    await db
+        .into(db.cards)
+        .insert(
+          CardsCompanion.insert(
+            cardId: 'card1',
+            repoId: 42,
+            commitSha: 'c1c1c1c1',
+            path: 'a.py',
+            blobSha: 'b1',
+            startLine: 1,
+            endLine: 4,
+            kind: 'recall',
+            fragmentHash: 'h',
+            generatorVersion: 1,
+            payload: '{}',
+            createdAtUtc: clock.now(),
+          ),
+        );
+    await db
+        .into(db.notes)
+        .insert(
+          NotesCompanion.insert(
+            cardId: 'card1',
+            body: 'my note',
+            createdAtUtc: clock.now(),
+            updatedAtUtc: clock.now(),
+          ),
+        );
+    await db
+        .into(db.recordings)
+        .insert(
+          RecordingsCompanion.insert(
+            cardId: const Value('card1'),
+            relPath: 'rec/1.m4a',
+            durationMs: 1000,
+            createdAtUtc: clock.now(),
+          ),
+        );
+
+    final recordings = await library.deleteProject(42);
+    expect(recordings, ['rec/1.m4a']);
+    for (final table in [
+      'repositories',
+      'snapshots',
+      'entries',
+      'sources',
+      'study_files',
+      'cards',
+      'notes',
+      'recordings',
+    ]) {
+      final count = await db
+          .customSelect('SELECT COUNT(*) AS c FROM $table')
+          .getSingle();
+      expect(count.read<int>('c'), 0, reason: table);
+    }
+  });
+
+  test('cache limit removes least recently used, unpinned sources', () async {
+    await library.saveSnapshot(
+      metadata: sampleMetadata,
+      head: head1,
+      entries: [entry('a', 'b1'), entry('b', 'b2'), entry('c', 'b3')],
+      complete: true,
+    );
+    for (final (path, sha) in [('a', 'b1'), ('b', 'b2'), ('c', 'b3')]) {
+      await library.saveSources(42, [DownloadedSource(path, sha, 'x' * 100)]);
+      clock.advance(const Duration(minutes: 1));
+    }
+    await library.activate(42, head1.commitSha);
+    await library.setPinned(42, 'a', true);
+    expect(await library.cacheBytes(), 300);
+
+    final removed = await library.enforceCacheLimit(150, keepBlobs: {'b2'});
+    expect(removed, 1);
+    expect(await library.sourceText(42, 'b1'), isNotNull, reason: 'pinned');
+    expect(await library.sourceText(42, 'b2'), isNotNull, reason: 'in use');
+    expect(await library.sourceText(42, 'b3'), isNull);
+  });
+
+  test('an interrupted import keeps the previous active version', () async {
+    final source = FakeRepoSource(
+      metadata: {sampleRepo: sampleMetadata},
+      files: {'a.py': 'print(1)\n'},
+    );
+    final importer = ProjectImporter(source, library);
+    final browser = TreeBrowser(source, sampleRepo, head1);
+    await browser.load();
+    final files = browser.classifiedFiles();
+    await importer.importFiles(
+      metadata: sampleMetadata,
+      browser: browser,
+      files: files,
+    );
+    expect((await library.repository(42))!.activeCommit, head1.commitSha);
+
+    const head2 = RepoHead(commitSha: 'c2c2c2c2', treeSha: 't2t2t2t2');
+    source.error = const RepoSourceException(RepoErrorKind.network);
+    final browser2 = TreeBrowser(source, sampleRepo, head2);
+    final result = await importer.importFiles(
+      metadata: sampleMetadata,
+      browser: browser2,
+      files: [classifyEntry(entry('b.py', 'zz'))],
+    );
+    expect(result.savedCount, 0);
+    expect(result.outcome.stoppedBy?.kind, RepoErrorKind.network);
+    expect((await library.repository(42))!.activeCommit, head1.commitSha);
+    expect(await library.snapshot(42, head2.commitSha), isNull);
+  });
+
+  test('preferences round trip', () async {
+    await library.setPreference('theme', 'dark');
+    expect(await library.preference('theme'), 'dark');
+    await library.setPreference('theme', null);
+    expect(await library.preference('theme'), isNull);
+  });
+}

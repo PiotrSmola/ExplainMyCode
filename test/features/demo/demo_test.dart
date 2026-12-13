@@ -1,8 +1,9 @@
-import 'package:explain_my_code/app/app.dart';
 import 'package:explain_my_code/features/demo/recall.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+
+import '../../helpers/fake_repo_source.dart';
+import '../../helpers/test_app.dart';
 
 void main() {
   test('Masking works with any language and protects the source', () {
@@ -12,8 +13,8 @@ void main() {
   });
 
   testWidgets('Hide and reveal the built-in example', (tester) async {
-    await tester.pumpWidget(const ProviderScope(child: ExplainMyCodeApp()));
-    await tester.pumpAndSettle();
+    final db = memoryDatabase();
+    await pumpTestApp(tester, source: FakeRepoSource(), db: db);
     await tester.tap(find.byKey(const ValueKey('try-example')));
     await tester.pumpAndSettle();
     final btn = find.byKey(const ValueKey('toggle'));
@@ -25,5 +26,6 @@ void main() {
     await tester.tap(btn);
     await tester.pumpAndSettle();
     expect(answer, findsNothing);
+    await tearDownApp(tester, db);
   });
 }
