@@ -10,7 +10,7 @@ import '../../changes/domain/line_diff.dart';
 import 'fragments.dart';
 
 /// Bumped when generation rules change in a way that alters cards.
-const generatorVersion = 1;
+const generatorVersion = 2;
 
 enum CardKind {
   /// Recall a hidden line.
@@ -208,6 +208,35 @@ final _async = RegExp(
 );
 final _state = RegExp(r'\b(this|self)\.\w+\s*(=[^=]|\+=|-=|\+\+|--)');
 final _call = RegExp(r'\b([A-Za-z_]\w{2,})\s*\(');
+
+/// Opening minus closing brackets, ignoring quoted text.
+int _bracketDepth(String line) {
+  var depth = 0;
+  String? quote;
+  for (var i = 0; i < line.length; i++) {
+    final ch = line[i];
+    if (quote != null) {
+      if (ch == r'\') {
+        i++;
+      } else if (ch == quote) {
+        quote = null;
+      }
+      continue;
+    }
+    if (ch == '"' || ch == "'" || ch == '`') {
+      quote = ch;
+    } else if ('([{'.contains(ch)) {
+      depth++;
+    } else if (')]}'.contains(ch)) {
+      depth--;
+    }
+  }
+  return depth;
+}
+
+/// A line that does not end a statement: list items, open brackets,
+/// explicit continuations and trailing operators.
+final _openEnd = RegExp(r'(,|\(|\[|\\|&&|\|\||\+|\band|\bor)$');
 final _conditionLine = RegExp(
   r'^\s*(\}\s*)?(if|elif|else\s+if|while|unless|guard|when)\b',
 );
@@ -268,6 +297,7 @@ class CardGenerator {
     final found = fragments ?? findFragments(file);
     final drafts = <CardDraft>[];
     final category = file.language.category;
+    final prose = proseLines(file);
     for (final f in found) {
       final lines = file.range(f.startLine, f.endLine);
       final hash = fnv64(normalizeFragment(lines));
@@ -312,7 +342,7 @@ class CardGenerator {
       }
 
       final condition = category == FileCategory.code
-          ? _conditionMask(file, f)
+          ? _conditionMask(file, f, prose)
           : null;
       if (condition != null) {
         final (line, startCol, endCol) = condition;
@@ -325,12 +355,12 @@ class CardGenerator {
         );
       }
 
-      final recallLine = _recallLine(file, f, avoid: condition?.$1);
+      final recallLine = _recallLine(file, f, prose, avoid: condition?.$1);
       if (recallLine != null) {
         drafts.add(
           draft(
             CardKind.recall,
-            base(masked: [recallLine]),
+            base(masked: _statementLines(file, f, recallLine)),
             '${recallLine - f.startLine}',
           ),
         );
@@ -347,7 +377,14 @@ class CardGenerator {
             base(
               visibleLines: f.headerLines,
               hints: category == FileCategory.code
-                  ? _hints(lines.skip(f.headerLines).toList())
+                  ? _hints([
+                      for (
+                        var n = f.startLine + f.headerLines;
+                        n <= f.endLine;
+                        n++
+                      )
+                        if (!prose.contains(n)) file.line(n),
+                    ])
                   : const [],
             ),
           ),
@@ -358,8 +395,9 @@ class CardGenerator {
     return drafts;
   }
 
-  /// Chooses an informative, unique line inside the fragment body.
-  int? _recallLine(SourceFile file, Fragment f, {int? avoid}) {
+  /// Chooses an informative, unique line inside the fragment body. Returns
+  /// null when no line is worth recalling, rather than asking for trivia.
+  int? _recallLine(SourceFile file, Fragment f, Set<int> prose, {int? avoid}) {
     final lines = file.range(f.startLine, f.endLine);
     final counts = <String, int>{};
     for (final l in file.lines) {
@@ -369,36 +407,62 @@ class CardGenerator {
     final code = file.language.category == FileCategory.code;
     int? best;
     var bestScore = -1 << 30;
+    var bestRaw = 0;
     final random = SeededRandom('${file.path}|${f.startLine}|recall');
+    String previous = '';
     for (var i = f.headerLines; i < lines.length; i++) {
       final number = f.startLine + i;
-      if (number == avoid) continue;
       final line = lines[i];
       final trimmed = line.trim();
+      final before = previous;
+      if (trimmed.isNotEmpty && !prose.contains(number)) previous = trimmed;
+      if (number == avoid) continue;
       if (trimmed.length < 6 || trimmed.length > 160) continue;
       if (!isMeaningful(line)) continue;
-      if (code && isCommentLine(line)) continue;
+      if (code && (prose.contains(number) || isCommentLine(line))) continue;
       if ((counts[trimmed] ?? 0) > 1) continue;
-      var score = 0;
-      if (_returns.hasMatch(trimmed)) score += 3;
-      if (RegExp(r'[^=!<>]=[^=>]').hasMatch(trimmed)) score += 2;
-      if (trimmed.contains('(')) score += 1;
-      if (trimmed.length >= 15 && trimmed.length <= 90) score += 2;
-      if (_conditionLine.hasMatch(trimmed)) score -= 1;
-      if (i == lines.length - 1 && isPunctuationOnly(trimmed)) score -= 5;
-      score = score * 8 + random.nextInt(8);
+      var raw = 0;
+      if (_returns.hasMatch(trimmed)) raw += 3;
+      if (RegExp(r'[^=!<>]=[^=>]').hasMatch(trimmed)) raw += 2;
+      if (trimmed.contains('(')) raw += 1;
+      if (trimmed.length >= 15 && trimmed.length <= 90) raw += 2;
+      if (_conditionLine.hasMatch(trimmed)) raw -= 1;
+      if (i == lines.length - 1 && isPunctuationOnly(trimmed)) raw -= 5;
+      // Items of a list and parts of a longer expression are trivia.
+      if (code && _openEnd.hasMatch(trimmed)) raw -= 4;
+      if (code && _openEnd.hasMatch(before)) raw -= 4;
+      final score = raw * 8 + random.nextInt(8);
       if (score > bestScore) {
         bestScore = score;
+        bestRaw = raw;
         best = number;
       }
     }
-    return best;
+    return bestRaw > 0 ? best : null;
+  }
+
+  /// The chosen line and the lines that continue its statement, so that a
+  /// card never hides only half of an expression. At most four lines.
+  List<int> _statementLines(SourceFile file, Fragment f, int first) {
+    final result = [first];
+    var depth = _bracketDepth(file.line(first));
+    var open = _openEnd.hasMatch(file.line(first).trim());
+    var n = first + 1;
+    while ((depth > 0 || open) && n <= f.endLine && result.length < 4) {
+      final line = file.line(n);
+      result.add(n);
+      depth += _bracketDepth(line);
+      open = _openEnd.hasMatch(line.trim());
+      n++;
+    }
+    return result;
   }
 
   /// Finds a condition inside the body and returns the column range of its
   /// expression: `if (here) {`, `if here:`, `while here {`.
-  (int, int, int)? _conditionMask(SourceFile file, Fragment f) {
+  (int, int, int)? _conditionMask(SourceFile file, Fragment f, Set<int> prose) {
     for (var n = f.startLine + f.headerLines; n <= f.endLine; n++) {
+      if (prose.contains(n)) continue;
       final line = file.line(n);
       final m = _conditionLine.firstMatch(line);
       if (m == null) continue;
