@@ -1,0 +1,226 @@
+# ExplainMyCode • plan produktu
+
+Wklej adres dowolnego publicznego repozytorium na github.com. Wybierz kilka plików i spróbuj wyjaśnić kod, zanim odsłonisz jego treść.
+
+Pierwszy cel to pięć pytań z nieznanego publicznego repozytorium, bez konta, tokenu, serwera i wykonywania pobranego kodu.
+
+**Decyzje.** ExplainMyCode przyjmuje link do dowolnego publicznego repo na github.com. Pobiera wybrane pliki anonimowo przez publiczny REST. Bez logowania, tokenów, listy dopuszczonych repo, ograniczenia do Darta, importu ZIP i wykonywania pobranego kodu. Przy limicie nauka z lokalnych kart. Pytania powstają lokalnie z tekstu i opcjonalnie składni.
+
+**Punkt startowy.** Wbudowany przykład w Pythonie ukrywa jedną linię. Po odsłonięciu widać prawdziwy warunek. Dalsza implementacja zastąpi przykład plikami pobranymi z podanego linku.
+
+**Budżet** — 0 zł dodatkowych usług dla programisty i użytkownika. Android, Flutter, PL/EN, brak płatnego zaplecza. Nazwa robocza, dostępność prawna do weryfikacji.
+
+## Jak wygląda jedna sesja
+
+Użytkownik kopiuje adres w przeglądarce GitHuba i wkleja go na telefonie. Nie musi być właścicielem repozytorium ani wybierać języka programowania.
+
+### 01   Dodaj projekt
+
+Pole „Wklej link z GitHuba”, przycisk „Wczytaj” i historia lokalna. Schowek czytaj na żądanie. Przyjmij np. https://github.com/pallets/flask, końcowy ukośnik i .git. Pokaż właściciela, nazwę projektu i domyślną gałąź.
+
+### 02   Wybierz zakres
+
+Wyświetl strukturę katalogów oraz typy plików. Proponuj krótką sesję lub wybór katalogu. Dla dużego repozytorium wczytuj wybraną gałąź drzewa plików. Jeżeli widać tylko dokumentację, zaoferuj ćwiczenia z jej treści.
+
+### 03   Odpowiedz
+
+Karta zawiera ścieżkę, numery linii, fragment kodu i jedno pytanie. Przycisk otwiera kontekst pliku. Zastanów się, wpisz notatkę lub odpowiedz na głos. „Pokaż źródło” odsłania brakujący tekst i odsyła do dokładnej wersji na GitHubie.
+
+### 04   Oceń się
+
+Po odsłonięciu wybierz „Powtórz”, „Trudne”, „Umiem” lub „Łatwe”. Podsumowanie wskazuje pliki, do których warto wrócić. Pokaż osobno liczbę ćwiczeń i samoocenę. Unikaj fikcyjnego wyniku kompetencji.
+
+### 05   Wróć offline
+
+Widoki Projekty, Nauka, Powtórki i Postęp. Bez sieci korzystaj z odłożonych kart oraz zapisanego kontekstu. Odświeżanie tylko na żądanie. Usunięcie projektu obejmuje lokalne pliki i nagrania.
+
+### Wygląd
+
+Czytelny tekst o stałej szerokości znaków, zawijanie na żądanie, regulacja rozmiaru, tryb poziomy. Ukryty tekst nie może być dostępny dla czytnika ekranu przed odsłonięciem. Kolor uzupełnij podpisami.
+
+## Import bez logowania
+
+Jedno pole obsługuje publiczne repozytoria GitHub.com. Brak plików źródłowych, brak uprawnień i limit zapytań dają różne wyniki.
+
+### Adres i metadane
+
+Z adresu wydobądź właściciela i nazwę. Buduj żądania wyłącznie do api.github.com. Pobierz /repos/{owner}/{repo}, potwierdź widoczność publiczną, zapamiętaj numeryczne ID. Nie używaj tokenu, OAuth, prywatnego serwera ani klucza w APK.
+
+### Jedna wersja
+
+Pobierz najnowszy commit domyślnej gałęzi przez /commits?per_page=1. Zapisz SHA commitu i SHA drzewa. Wszystkie pliki sesji mają należeć do tej samej wersji, nawet gdy w międzyczasie przesunie się gałąź.
+
+### Pliki na żądanie
+
+Pobierz /git/trees/{tree_sha}?recursive=1. Jeśli wynik ma truncated=true lub przekracza budżet pamięci, odczytuj pojedyncze katalogi bez parametru recursive. Pobieraj tekst tylko wybranych plików przez /git/blobs/{sha}.
+
+### Budżet startowy
+
+Typowy pierwszy import to 3 zapytania o projekt, commit i drzewo plus maksymalnie 3 pliki na początek. Z jednego pliku może powstać wiele pytań. Drzewo podzielone na katalogi kosztuje dodatkowe żądania. Informuj o limicie przed pobraniem.
+
+### Gdy GitHub odmawia
+
+Dla anonimowego REST standardowy limit to 60 zapytań na godzinę na adres IP. Respektuj nagłówki limitu i Retry-After. Wspólne Wi-Fi może wyczerpać pulę. Przejdź do kart w pamięci, pokaż godzinę ponowienia. Żadnego ekranu logowania.
+
+### Dowolne repozytorium
+
+Wersja podstawowa działa na tekście bez instalowania parsera dla każdego języka. Jeśli projekt jest pusty albo zawiera jedynie pliki binarne, pokaż odpowiedni komunikat i wybór kolejnego adresu. Nie twórz pytań bez źródła.
+
+## Skąd biorą się pytania
+
+Pytania powstają na urządzeniu z tekstu i struktury plików. W aplikacji nie ma generatywnego modelu ani opłaty za każdą kartę.
+
+### Poziom wspólny dla języków
+
+Wytnij logiczny fragment tekstu, zachowaj ścieżkę i zakres linii. Ukryj istotną linię, poproś o opis wejścia i skutków lub odnalezienie miejsca w pliku. Dla Markdown wybieraj sekcje, dla konfiguracji klucze i wartości. Użytkownik może zaznaczyć zakres sam.
+
+### Poziom składni
+
+Gdzie dostępny jest parser, identyfikuj funkcje i klasy w drzewie składni. Pierwsze rozszerzenie to Dart. Python, JS, TS, Java i Kotlin mają od początku tryb tekstowy. Każdy przyszły parser musi mieć testy i zgodną licencję.
+
+### Przykład z Pip & Plot
+
+Pytanie do completeTask — co stanie się po drugim zatwierdzeniu zadania? Odsłoń warunek oraz test. Zwróć uwagę na wczesny powrót i wspólną transakcję dla zadania oraz wpisu w dzienniku.
+
+### Przykład z ShedNote
+
+Pytanie do isOverdueOn — czy termin przypadający dziś oznacza zaległość? Otwórz też isBeforeDay. Odpowiedź wymaga wcześniejszego dnia, aktywnej pożyczki i istniejącego terminu.
+
+### Jak unikać pozornej wiedzy
+
+Pytanie o wynik można zadawać do zweryfikowanego przykładu z testem lub jako otwarte ćwiczenie. Nie uruchamiaj kodu z internetu. Dla odpowiedzi opisowych pokazuj oryginalny fragment i listę kwestii do sprawdzenia. Ocena należy do użytkownika.
+
+### Powtórki
+
+Prosty harmonogram działa lokalnie. Powtórz wraca po 10 minutach, Trudne jutro, Umiem kolejno po 3, 7, 14 i 30 dniach, Łatwe przeskakuje jeden stopień. Zmiana treści uruchamia nową wersję karty.
+
+## Co naprawdę sprawdzono
+
+Podczas przygotowania planu sprawdzono publiczny odczyt przez API listy plików i treści próbki dla pięciu projektów. Nie są one zaszyte w aplikacji.
+
+### Python i JavaScript
+
+pallets/flask — 236 zwykłych plików, odczyt src/flask/app.py. facebook/react — 7324 zwykłe pliki, odczyt packages/react/index.development.js. To test dostępu do różnych rozmiarów i języków. Liczby będą się zmieniać.
+
+### Repozytorium bez głównego języka
+
+github/gitignore — 322 zwykłe pliki, odczyt Python.gitignore. Nadaje się do sprawdzenia, czy aplikacja potrafi ćwiczyć na pliku konfiguracyjnym. Nie nazywaj reguły ignorowania funkcją.
+
+### Dwa projekty Flutter
+
+Lokalny eksperyment parsowania na komputerze objął 53 pliki Dart z Pip & Plot i 116 z ShedNote. Filtr zwrócił odpowiednio 179 i 194 kandydatów. Nie każda metoda daje wartościowe pytanie. Wynik wymaga sprawdzenia w wydaniu Android.
+
+### Prawa do treści
+
+Widoczność publiczna zapewnia dostęp, nie zastępuje licencji. Pokaż repozytorium, wersję, licencję i odnośnik. Ogranicz pamięć podręczną do osobistego użytku zgodnego z prawami użytkownika. Bez automatycznej publikacji kodu, zbioru fiszek lub części projektów.
+
+### Prywatność
+
+Przechowuj lokalnie wyłącznie potrzebny kontekst i historię. Nagranie na wyraźne żądanie. Usuwanie projektu czyści źródła, wyniki i pliki. Nigdy nie zapisuj nagrań, fragmentów kodu ani pełnych odpowiedzi API w logach.
+
+### Koszt
+
+Dane bezpośrednio z publicznego GitHub REST. Bez płatnych kluczy, przetwarzania w chmurze i zewnętrznego rozpoznawania mowy. Po wyczerpaniu limitu użytkownik może ćwiczyć z zapisanych kart.
+
+## Wersja osobista
+
+- [ ] **E01 • Dowolny publiczny link**
+
+  Parser adresu, formularz, interfejs klienta i testy na fikcyjnych odpowiedziach.
+
+  **Odbiór.** Przyjmij adres innego właściciela, wariant .git i ukośnik. Odrzuć inny host i dane uwierzytelniające.
+
+- [ ] **E02 • Klient GitHuba**
+
+  Połącz projekt, konkretny commit, drzewo i pobieranie wybranych plików. Dodaj ograniczenia rozmiaru i liczniki.
+
+  **Odbiór.** Sprawdź małe i duże repozytorium, obcięte drzewo, pusty projekt, brak sieci oraz 404 i 429.
+
+- [ ] **E03 • Biblioteka offline**
+
+  Zapisuj wybrane źródła w Drift. Powiąż pliki z projektem i wersją, dodaj usuwanie i anulowanie.
+
+  **Odbiór.** Odłącz sieć. Otwórz pobrany plik. Przerwane odświeżenie ma zachować poprzednią poprawną wersję.
+
+- [ ] **E04 • Karty niezależne od języka**
+
+  Generuj zakresy, maskowanie i pytania opisowe. Dodaj ręczny zakres i ćwiczenia z dokumentacji.
+
+  **Odbiór.** Ten sam interfejs zadziała dla Dart, Python, JS, tekstu bez rozszerzenia i dokumentacji. Żadne źródło nie jest wykonywane.
+
+- [ ] **E05 • Pierwsza pełna sesja**
+
+  Połącz wybór 5 kart, odkrycie fragmentu, samoocenę, terminy i podsumowanie.
+
+  **Odbiór.** Wklej wcześniej nieznane publiczne repo. Przejdź sesję, uruchom aplikację ponownie, dokończ powtórki offline.
+
+## Beta do portfolio
+
+- [ ] **E06 • Struktura kodu**
+
+  Dodaj adapter AST dla Darta. Udostępnij mapę katalogów i osobny graf potwierdzonych importów.
+
+  **Odbiór.** Pokaż krawędź wraz z linią importu. Cykle nie powodują zapętlenia. Bez parsera wracaj do tekstu.
+
+- [ ] **E07 • Co się zmieniło**
+
+  Porównuj dwie wersje lokalnie. Dla wybranego commitu dodaj pytania z różnic, uwzględnij brak łatki.
+
+  **Odbiór.** Niezmieniona karta zachowuje termin. Zmieniona wymaga ponownej nauki. Nie wyświetlaj niepełnej różnicy jako całej.
+
+- [ ] **E08 • Rozmowa próbna**
+
+  Sesja na czas, notatka, opcjonalne nagranie, odsłuch oraz usunięcie próbki.
+
+  **Odbiór.** Brak zgody na mikrofon pozwala ćwiczyć tekstowo. Zakończenie lub opuszczenie sesji wyłącza nagrywanie.
+
+- [ ] **E09 • Wygoda i prywatność**
+
+  Dodaj filtry, przypinanie plików, postęp, kopię własnych notatek i dostępność.
+
+  **Odbiór.** Sprawdź powiększenie, długie linie, czytnik ekranu, limit pamięci oraz eksport bez obcych źródeł i dźwięku.
+
+- [ ] **E10 • Beta i portfolio**
+
+  Przetestuj różne repozytoria. Nagraj minutę demonstracji na własnym przykładzie, opublikuj zweryfikowane APK.
+
+  **Odbiór.** Aktualizacja zachowuje powtórki. Link w README i podpis są sprawdzone. Brak płatnych zależności oraz sekretów.
+
+## Odbiór i prezentacja
+
+### Próba generalna
+
+Wklej nowy publiczny link. Wybierz konkretne pliki i wykonaj pięć ćwiczeń. Włącz tryb samolotowy po pobraniu próbek, zamknij aplikację po trzecim pytaniu i wróć bez ponownego pobierania.
+
+### Weryfikacja jakości
+
+Oceń ręcznie 30 kart z trzech różnych języków. Cel próbny — minimum 24 sensowne karty, zero błędnych odnośników do źródeł i zero odsłoniętych odpowiedzi przed wyborem użytkownika. Usuń banalne lub powtarzalne wycinki.
+
+### Testy graniczne
+
+Brak gałęzi, repo prywatne lub usunięte, katalog z tysiącami plików, limit 403/429, plik binarny i nieznany język. W każdym przypadku pokaż, co się stało, co zostało zapisane i co użytkownik może zrobić dalej.
+
+### Minuta w portfolio
+
+0–15 s — wklej link. 15–30 s — wybierz plik oraz kartę. 30–45 s — odpowiedz i odsłoń źródło. 45–60 s — zaplanuj powtórkę i uruchom ją bez internetu. Na publicznym filmie wykorzystaj kod własny albo dopuszczony do takiego użycia.
+
+### Najbliższy krok
+
+Po uruchomieniu startera zacznij E01. Nie uzależniaj pierwszej sesji od parsera Darta, nagrań ani grafu. E05 daje użyteczną aplikację do nauki. E06–E10 rozwijają ją do wersji portfolio.
+
+## Dokumentacja źródłowa • przegląd 12.12.2026
+
+- [Limity GitHuba](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api)
+- [Drzewa](https://docs.github.com/en/rest/git/trees#get-a-tree)
+- [Pliki](https://docs.github.com/en/rest/git/blobs#get-a-blob)
+- [Commity](https://docs.github.com/en/rest/commits/commits#get-a-commit)
+- [Licencje](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/licensing-a-repository)
+- [Warunki](https://docs.github.com/en/site-policy/github-terms/github-terms-of-service)
+- [Zalecenia API](https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api)
+- [Parser Dart](https://pub.dev/documentation/analyzer/latest/dart_analysis_utilities/parseString.html)
+- [Licencja analizatora](https://pub.dev/packages/analyzer/license)
+- [Nagrywanie na Androidzie](https://developer.android.com/media/platform/mediarecorder)
+
+## Dokumenty robocze
+
+[Status](STATUS.md) · [Realizacja](REALIZACJA.md) · [Budowa i wydanie](WARSZTAT.md)
