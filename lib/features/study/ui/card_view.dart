@@ -200,6 +200,46 @@ class CardView extends ConsumerWidget {
             ),
           ],
         ];
+      case CardKind.change:
+        final start = p.beforeStart ?? 1;
+        final removed = p.changedOld.toSet();
+        return [
+          Text(t.versionBefore, style: theme.textTheme.titleSmall),
+          const SizedBox(height: 4),
+          CodeView(
+            scale: scale,
+            wrap: wrap,
+            lines: [
+              for (var i = 0; i < p.before.length; i++)
+                CodeLine(
+                  start + i,
+                  p.before[i],
+                  highlight: removed.contains(start + i),
+                  semanticLabel: removed.contains(start + i)
+                      ? '${t.lineRemoved}: ${p.before[i]}'
+                      : null,
+                ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Text(t.versionAfter, style: theme.textTheme.titleSmall),
+          const SizedBox(height: 4),
+          CodeView(
+            scale: scale,
+            wrap: wrap,
+            lines: [
+              for (var i = 0; i < fragment.length; i++)
+                CodeLine(
+                  c.startLine + i,
+                  fragment[i],
+                  highlight: p.changedNew.contains(c.startLine + i),
+                  semanticLabel: p.changedNew.contains(c.startLine + i)
+                      ? '${t.lineAdded}: ${fragment[i]}'
+                      : null,
+                ),
+            ],
+          ),
+        ];
     }
   }
 
@@ -243,7 +283,8 @@ class _RevealFooter extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (card.kind == CardKind.explain && hints.isNotEmpty) ...[
+        if ((card.kind == CardKind.explain || card.kind == CardKind.change) &&
+            hints.isNotEmpty) ...[
           Text(t.selfCheck, style: theme.textTheme.titleSmall),
           for (final h in hints)
             Padding(
@@ -261,6 +302,8 @@ class _RevealFooter extends ConsumerWidget {
         ],
         if (card.kind == CardKind.explain || card.kind == CardKind.section)
           Text(t.compareYourAnswer, style: theme.textTheme.bodySmall),
+        if (card.kind == CardKind.change)
+          Text(t.proposeTest, style: theme.textTheme.bodySmall),
         if (!repo.builtIn)
           Align(
             alignment: Alignment.centerLeft,
@@ -295,6 +338,7 @@ String _question(Strings t, CardKind kind, CardPayload p, Language language) =>
       },
       CardKind.section => t.qSection(p.label),
       CardKind.locate => t.qLocate,
+      CardKind.change => t.qChange,
     };
 
 String _recognitionLabel(Strings t, Recognition r) => switch (r) {
@@ -313,4 +357,11 @@ String _hintText(Strings t, Hint h) => switch (h.kind) {
   HintKind.async => t.hintAsync,
   HintKind.calls => t.hintCalls(h.names.join(', ')),
   HintKind.state => t.hintState,
+  HintKind.conditionChanged => t.hintConditionChanged,
+  HintKind.valueChanged => t.hintValueChanged,
+  HintKind.errorHandlingChanged => t.hintErrorHandlingChanged,
+  HintKind.returnChanged => t.hintReturnChanged,
+  HintKind.callsChanged => t.hintCallsChanged(h.names.join(', ')),
+  HintKind.removedOnly => t.hintRemovedOnly,
+  HintKind.addedOnly => t.hintAddedOnly,
 };

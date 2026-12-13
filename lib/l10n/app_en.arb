@@ -531,5 +531,70 @@
         "type": "int"
       }
     }
-  }
+  },
+  "kindChange": "What changed",
+  "qChange": "This part changed in the newer version. How does the behaviour change, and which test would show the difference?",
+  "versionBefore": "Before",
+  "versionAfter": "After",
+  "lineRemoved": "removed line",
+  "lineAdded": "added line",
+  "proposeTest": "Write down a test idea in a note: input, expected result before and after.",
+  "hintConditionChanged": "A condition changed. Which inputs now take a different branch?",
+  "hintValueChanged": "A value changed. What depends on it?",
+  "hintErrorHandlingChanged": "Error handling changed. Which failures are handled differently now?",
+  "hintReturnChanged": "A returned value changed. Who uses it?",
+  "hintCallsChanged": "New calls: {names}. What do they add?",
+  "@hintCallsChanged": {
+    "placeholders": {
+      "names": {
+        "type": "String"
+      }
+    }
+  },
+  "hintRemovedOnly": "Code was only removed. What relied on it?",
+  "hintAddedOnly": "Code was only added. What does it enable or prevent?",
+  "checkForUpdates": "Check for a newer version",
+  "checkingUpdates": "Checking GitHub for a newer version…",
+  "upToDate": "You have the newest version.",
+  "updatedTo": "Updated to {sha}: {files, plural, =0{no studied file changed} =1{1 studied file changed} other{{files} studied files changed}}, {cards, plural, =0{no change cards} =1{1 change card} other{{cards} change cards}}.",
+  "@updatedTo": {
+    "placeholders": {
+      "sha": {
+        "type": "String"
+      },
+      "files": {
+        "type": "int"
+      },
+      "cards": {
+        "type": "int"
+      }
+    }
+  },
+  "updatePartial": "{count, plural, =1{1 changed file could not be downloaded.} other{{count} changed files could not be downloaded.}} The previous version stays active; try again later.",
+  "@updatePartial": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "showChanges": "Show",
+  "compareVersions": "Compare versions",
+  "oneVersionOnly": "Only one version is stored. Check for a newer version first.",
+  "changeSame": "unchanged",
+  "changeModified": "changed: +{added} −{removed}",
+  "@changeModified": {
+    "placeholders": {
+      "added": {
+        "type": "int"
+      },
+      "removed": {
+        "type": "int"
+      }
+    }
+  },
+  "changeModifiedNotStored": "changed, but one of the versions is not stored on the device",
+  "changeAdded": "new in this version",
+  "changeRemoved": "removed in this version",
+  "diffApproximate": "too many changes to align line by line"
 }

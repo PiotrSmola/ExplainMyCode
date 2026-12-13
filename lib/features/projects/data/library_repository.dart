@@ -99,6 +99,13 @@ class LibraryRepository {
           ))
           .getSingleOrNull();
 
+  /// Stored versions of a project, newest first.
+  Future<List<Snapshot>> snapshots(int repoId) =>
+      (db.select(db.snapshots)
+            ..where((s) => s.repoId.equals(repoId))
+            ..orderBy([(s) => OrderingTerm.desc(s.fetchedAtUtc)]))
+          .get();
+
   /// Stores repository metadata and the listed tree of one commit without
   /// changing the active version.
   Future<void> saveSnapshot({

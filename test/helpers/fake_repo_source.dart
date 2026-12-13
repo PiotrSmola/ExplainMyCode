@@ -18,10 +18,14 @@ class FakeRepoSource implements RepoSource {
 
   final Map<RepoRef, RepoMetadata> _metadata;
 
-  /// Path → text content of the single synthetic commit.
-  final Map<String, String> files;
-  final String headSha;
-  final String treeSha;
+  /// Path → text content of the current synthetic commit. Tests may replace
+  /// it together with [headSha] to simulate a new version.
+  Map<String, String> files;
+  String headSha;
+  String treeSha;
+
+  /// When set, blob downloads fail with this error.
+  RepoSourceException? blobError;
 
   /// When set, every call fails with this error.
   RepoSourceException? error;
@@ -101,6 +105,7 @@ class FakeRepoSource implements RepoSource {
   }) async {
     calls.add('blob $blobSha');
     if (error != null) throw error!;
+    if (blobError != null) throw blobError!;
     for (final content in files.values) {
       if (shaFor(content) == blobSha) return utf8.encode(content);
     }
