@@ -1,0 +1,11 @@
+{
+  "@@locale": "en",
+  "tag": "Practice card",
+  "heading": "Which line is missing?",
+  "question": "The function checks whether an unreturned loan is overdue.",
+  "show": "Reveal line",
+  "hide": "Hide line",
+  "answer": "The due day must be earlier than today.",
+  "extra": "What happens if the deadline is today?",
+  "note": "Built-in example. No repository has been connected."
+}

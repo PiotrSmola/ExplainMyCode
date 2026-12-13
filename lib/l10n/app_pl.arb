@@ -1,0 +1,11 @@
+{
+  "@@locale": "pl",
+  "tag": "Karta ćwiczebna",
+  "heading": "Jakiej linii brakuje?",
+  "question": "Funkcja sprawdza, czy niezwrócona pożyczka jest po terminie.",
+  "show": "Odkryj linię",
+  "hide": "Ukryj linię",
+  "answer": "Termin musi być wcześniejszy niż dziś.",
+  "extra": "Co się stanie, jeśli termin wypada dziś?",
+  "note": "Przykład wbudowany. Repozytorium nie jest podłączone."
+}

@@ -1,0 +1,26 @@
+name: explain_my_code
+description: Code revision with public GitHub repositories.
+publish_to: none
+version: 0.0.1+1
+
+environment:
+  sdk: ^3.14.0
+  flutter: '>=3.50.1'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  intl: 0.20.3
+  material_ui: 1.12.0
+  cupertino_ui: 1.1.7
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: 5.0.0
+
+flutter:
+  generate: true
+  uses-material-design: true
