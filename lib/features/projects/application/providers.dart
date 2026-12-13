@@ -1,11 +1,15 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/cancel.dart';
+import '../../../core/db/database.dart';
 import '../../../core/net/http_transport.dart';
+import '../../../core/providers.dart';
 import '../data/github_rest_source.dart';
+import '../data/library_repository.dart';
 import '../data/repo_source.dart';
 import '../domain/repo_models.dart';
 import '../domain/repo_ref.dart';
+import 'project_importer.dart';
 
 /// The only gateway to the network. Tests override it with a fake.
 final repoSourceProvider = Provider<RepoSource>((ref) {
@@ -27,3 +31,46 @@ final repoMetadataProvider = FutureProvider.autoDispose
       }
       return metadata;
     });
+
+final libraryProvider = Provider<LibraryRepository>(
+  (ref) => LibraryRepository(
+    ref.watch(databaseProvider),
+    clock: ref.watch(clockProvider),
+  ),
+);
+
+/// Runs after files are stored; later stages generate cards here.
+final afterImportProvider = Provider<AfterImport?>((ref) => null);
+
+final importerProvider = Provider<ProjectImporter>(
+  (ref) => ProjectImporter(
+    ref.watch(repoSourceProvider),
+    ref.watch(libraryProvider),
+    afterImport: ref.watch(afterImportProvider),
+  ),
+);
+
+final projectsProvider = StreamProvider<List<ProjectSummary>>(
+  (ref) => ref.watch(libraryProvider).watchProjects(),
+);
+
+final projectProvider = StreamProvider.family<Repository?, int>(
+  (ref, repoId) => ref.watch(libraryProvider).watchRepository(repoId),
+);
+
+final studyFilesProvider = StreamProvider.family<List<StudyFileView>, int>(
+  (ref, repoId) => ref.watch(libraryProvider).watchStudyFiles(repoId),
+);
+
+RepoMetadata metadataFromRow(Repository row) => RepoMetadata(
+  id: row.repoId,
+  owner: row.owner,
+  name: row.name,
+  defaultBranch: row.defaultBranch,
+  description: row.description,
+  licenseSpdx: row.licenseSpdx,
+  licenseName: row.licenseName,
+  language: row.language,
+  archived: row.archived,
+  fork: row.fork,
+);

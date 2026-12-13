@@ -5,9 +5,8 @@ import '../../../l10n/strings.dart';
 import '../application/providers.dart';
 import '../domain/repo_models.dart';
 import '../domain/repo_ref.dart';
-import '../application/file_downloader.dart';
-import 'downloaded_files_screen.dart';
-import 'file_picker_screen.dart';
+import 'import_flow.dart';
+import 'project_screen.dart';
 import 'messages.dart';
 
 /// Shows metadata of a repository before anything else is downloaded.
@@ -44,36 +43,7 @@ class RepoPreviewScreen extends ConsumerWidget {
                     children: [
                       MetadataCard(metadata: value),
                       const SizedBox(height: 16),
-                      FilledButton.icon(
-                        key: const ValueKey('choose-files'),
-                        icon: const Icon(Icons.checklist),
-                        label: Text(t.chooseFiles),
-                        onPressed: () => Navigator.of(context).push(
-                          MaterialPageRoute<void>(
-                            builder: (_) => FilePickerScreen(
-                              repo: repo,
-                              metadata: value,
-                              onDownload: (context, browser, files) async {
-                                final outcome = await downloadFiles(
-                                  ref.read(repoSourceProvider),
-                                  repo,
-                                  files,
-                                );
-                                if (!context.mounted) return;
-                                await Navigator.of(context).push(
-                                  MaterialPageRoute<void>(
-                                    builder: (_) => DownloadedFilesScreen(
-                                      repo: repo,
-                                      head: browser.head,
-                                      outcome: outcome,
-                                    ),
-                                  ),
-                                );
-                              },
-                            ),
-                          ),
-                        ),
-                      ),
+                      _PreviewActions(metadata: value),
                     ],
                   ),
                   AsyncError(:final error) => ErrorPanel(
@@ -252,6 +222,43 @@ class ErrorPanel extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _PreviewActions extends ConsumerWidget {
+  const _PreviewActions({required this.metadata});
+
+  final RepoMetadata metadata;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final t = Strings.of(context)!;
+    final saved = ref.watch(projectProvider(metadata.id)).value;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (saved != null) ...[
+          FilledButton.icon(
+            key: const ValueKey('open-saved'),
+            icon: const Icon(Icons.folder_open),
+            label: Text(t.openSavedProject),
+            onPressed: () => Navigator.of(context).pushReplacement(
+              MaterialPageRoute<void>(
+                builder: (_) => ProjectScreen(repoId: metadata.id),
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+        ],
+        if (saved == null)
+          FilledButton.icon(
+            key: const ValueKey('choose-files'),
+            icon: const Icon(Icons.checklist),
+            label: Text(t.chooseFiles),
+            onPressed: () => openPickerForNew(context, ref, metadata),
+          ),
+      ],
     );
   }
 }

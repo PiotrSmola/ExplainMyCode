@@ -1,25 +1,19 @@
-import 'package:explain_my_code/app/app.dart';
-import 'package:explain_my_code/features/projects/application/providers.dart';
 import 'package:explain_my_code/features/projects/data/repo_source.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../helpers/fake_repo_source.dart';
+import '../../helpers/test_app.dart';
 
 Future<FakeRepoSource> pumpApp(
   WidgetTester tester, {
   FakeRepoSource? source,
 }) async {
+  final db = memoryDatabase();
+  addTearDown(() => tearDownApp(tester, db));
   final fake = source ?? FakeRepoSource(metadata: {sampleRepo: sampleMetadata});
-  await tester.pumpWidget(
-    ProviderScope(
-      overrides: [repoSourceProvider.overrideWithValue(fake)],
-      child: const ExplainMyCodeApp(),
-    ),
-  );
-  await tester.pumpAndSettle();
+  await pumpTestApp(tester, source: fake, db: db);
   return fake;
 }
 

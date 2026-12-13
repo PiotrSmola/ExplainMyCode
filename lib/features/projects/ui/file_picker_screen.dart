@@ -32,6 +32,7 @@ class FilePickerScreen extends ConsumerStatefulWidget {
     required this.metadata,
     required this.onDownload,
     this.alreadyDownloaded = const {},
+    this.head,
   });
 
   final RepoRef repo;
@@ -40,6 +41,10 @@ class FilePickerScreen extends ConsumerStatefulWidget {
 
   /// Paths stored before; shown as already available.
   final Set<String> alreadyDownloaded;
+
+  /// Version to browse. Without it the latest commit of the default branch
+  /// is read.
+  final RepoHead? head;
 
   @override
   ConsumerState<FilePickerScreen> createState() => _FilePickerScreenState();
@@ -78,11 +83,13 @@ class _FilePickerScreenState extends ConsumerState<FilePickerScreen> {
     });
     final source = ref.read(repoSourceProvider);
     try {
-      final head = await source.head(
-        widget.repo,
-        branch: widget.metadata.defaultBranch,
-        cancel: _cancel,
-      );
+      final head =
+          widget.head ??
+          await source.head(
+            widget.repo,
+            branch: widget.metadata.defaultBranch,
+            cancel: _cancel,
+          );
       if (!mounted) return;
       if (head == null) {
         setState(() => _empty = true);
