@@ -14,6 +14,7 @@ class SourceViewerScreen extends StatefulWidget {
     this.initialLine,
     this.highlight,
     this.actions = const [],
+    this.onCreateCards,
   });
 
   final String title;
@@ -27,12 +28,54 @@ class SourceViewerScreen extends StatefulWidget {
   final (int, int)? highlight;
   final List<Widget> actions;
 
+  /// When set, the user can select a range of 2–30 lines and turn it into
+  /// cards. Returns the number of cards created.
+  final Future<int> Function(int startLine, int endLine)? onCreateCards;
+
   @override
   State<SourceViewerScreen> createState() => _SourceViewerScreenState();
 }
 
 class _SourceViewerScreenState extends State<SourceViewerScreen> {
   bool _wrap = false;
+  int? _selStart;
+  int? _selEnd;
+
+  (int, int)? get _selection {
+    if (_selStart == null) return null;
+    final end = _selEnd ?? _selStart!;
+    return _selStart! <= end ? (_selStart!, end) : (end, _selStart!);
+  }
+
+  void _tapLine(int number) {
+    if (widget.onCreateCards == null) return;
+    setState(() {
+      if (_selStart == null || _selEnd != null) {
+        _selStart = number;
+        _selEnd = null;
+      } else {
+        _selEnd = number;
+      }
+    });
+  }
+
+  Future<void> _create() async {
+    final t = Strings.of(context)!;
+    final (start, end) = _selection!;
+    final messenger = ScaffoldMessenger.of(context);
+    if (end - start + 1 < 2 || end - start + 1 > 30) {
+      messenger.showSnackBar(SnackBar(content: Text(t.selectionSize)));
+      return;
+    }
+    final count = await widget.onCreateCards!(start, end);
+    if (!mounted) return;
+    setState(() {
+      _selStart = null;
+      _selEnd = null;
+    });
+    messenger.showSnackBar(SnackBar(content: Text(t.cardsCreated(count))));
+  }
+
   late final ScrollController _controller;
 
   @override
@@ -80,37 +123,41 @@ class _SourceViewerScreenState extends State<SourceViewerScreen> {
 
     Widget line(int index) {
       final number = index + 1;
-      final range = widget.highlight;
+      final range = _selection ?? widget.highlight;
       final highlighted =
           range != null && number >= range.$1 && number <= range.$2;
       final text = widget.lines[index];
-      return Container(
-        color: highlighted ? scheme.tertiaryContainer : null,
-        padding: const EdgeInsets.symmetric(horizontal: 8),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            ExcludeSemantics(
-              child: SizedBox(
-                width: gutter,
-                child: Text(
-                  '$number',
-                  textAlign: TextAlign.right,
-                  style: style.copyWith(color: scheme.onSurfaceVariant),
+      return GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onCreateCards == null ? null : () => _tapLine(number),
+        child: Container(
+          color: highlighted ? scheme.tertiaryContainer : null,
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              ExcludeSemantics(
+                child: SizedBox(
+                  width: gutter,
+                  child: Text(
+                    '$number',
+                    textAlign: TextAlign.right,
+                    style: style.copyWith(color: scheme.onSurfaceVariant),
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                text.isEmpty ? ' ' : text,
-                style: style,
-                softWrap: _wrap,
-                overflow: _wrap ? null : TextOverflow.visible,
-                maxLines: _wrap ? null : 1,
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  text.isEmpty ? ' ' : text,
+                  style: style,
+                  softWrap: _wrap,
+                  overflow: _wrap ? null : TextOverflow.visible,
+                  maxLines: _wrap ? null : 1,
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       );
     }
@@ -123,7 +170,36 @@ class _SourceViewerScreenState extends State<SourceViewerScreen> {
       itemBuilder: (context, index) => line(index),
     );
 
+    final selection = _selection;
     return Scaffold(
+      bottomNavigationBar: widget.onCreateCards == null
+          ? null
+          : Material(
+              elevation: 3,
+              child: SafeArea(
+                top: false,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          selection == null
+                              ? t.selectLinesHint
+                              : t.lineRange(selection.$1, selection.$2),
+                        ),
+                      ),
+                      if (selection != null)
+                        FilledButton(
+                          key: const ValueKey('create-cards'),
+                          onPressed: _create,
+                          child: Text(t.createCards),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
       appBar: AppBar(
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,

@@ -4,11 +4,19 @@ import '../../../app/theme.dart';
 
 /// One line of code with its original number.
 class CodeLine {
-  const CodeLine(this.number, this.text, {this.highlight = false});
+  const CodeLine(
+    this.number,
+    this.text, {
+    this.highlight = false,
+    this.semanticLabel,
+  });
 
   final int number;
   final String text;
   final bool highlight;
+
+  /// Replaces the text for screen readers, used for hidden parts.
+  final String? semanticLabel;
 }
 
 /// Read-only code listing with line numbers. Long lines either wrap or
@@ -35,7 +43,13 @@ class CodeView extends StatelessWidget {
     final digits = lines.isEmpty ? 1 : '${lines.last.number}'.length;
 
     Widget row(CodeLine line) {
-      final text = selectable
+      final Widget text = line.semanticLabel != null
+          ? Semantics(
+              label: line.semanticLabel,
+              excludeSemantics: true,
+              child: Text(line.text, style: style, softWrap: wrap),
+            )
+          : selectable
           ? SelectableText(line.text.isEmpty ? ' ' : line.text, style: style)
           : Text(
               line.text.isEmpty ? ' ' : line.text,

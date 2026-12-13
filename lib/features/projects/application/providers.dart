@@ -9,6 +9,7 @@ import '../data/library_repository.dart';
 import '../data/repo_source.dart';
 import '../domain/repo_models.dart';
 import '../domain/repo_ref.dart';
+import '../../study/application/providers.dart';
 import 'project_importer.dart';
 
 /// The only gateway to the network. Tests override it with a fake.
@@ -39,8 +40,12 @@ final libraryProvider = Provider<LibraryRepository>(
   ),
 );
 
-/// Runs after files are stored; later stages generate cards here.
-final afterImportProvider = Provider<AfterImport?>((ref) => null);
+/// Generates cards after files are stored.
+final afterImportProvider = Provider<AfterImport?>(
+  (ref) => (repoId, commitSha) async {
+    await ref.read(cardRepositoryProvider).syncProject(repoId);
+  },
+);
 
 final importerProvider = Provider<ProjectImporter>(
   (ref) => ProjectImporter(
