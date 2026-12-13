@@ -33,6 +33,7 @@ class FilePickerScreen extends ConsumerStatefulWidget {
     required this.onDownload,
     this.alreadyDownloaded = const {},
     this.head,
+    this.preselect,
   });
 
   final RepoRef repo;
@@ -45,6 +46,9 @@ class FilePickerScreen extends ConsumerStatefulWidget {
   /// Version to browse. Without it the latest commit of the default branch
   /// is read.
   final RepoHead? head;
+
+  /// Path to open and select instead of the suggestions.
+  final String? preselect;
 
   @override
   ConsumerState<FilePickerScreen> createState() => _FilePickerScreenState();
@@ -113,6 +117,17 @@ class _FilePickerScreenState extends ConsumerState<FilePickerScreen> {
           ..clear()
           ..addEntries(suggested.map((f) => MapEntry(f.path, f)));
       });
+      final wanted = widget.preselect;
+      if (wanted != null) {
+        final slash = wanted.lastIndexOf('/');
+        await _open(slash < 0 ? '' : wanted.substring(0, slash));
+        if (!mounted) return;
+        final match = browser.classifiedFiles().where((f) => f.path == wanted);
+        setState(() {
+          _selected.clear();
+          if (match.isNotEmpty) _selected[wanted] = match.first;
+        });
+      }
     } on Object catch (error) {
       if (mounted) setState(() => _error = error);
     }

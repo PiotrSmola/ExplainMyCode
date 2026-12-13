@@ -1,10 +1,10 @@
 # ExplainMyCode • stan prac
 
-- Etap **E05** zakończony (gałąź `feat/E05-study-session`, issue #6). Pierwsza wersja przydatna na co dzień: sesja 5 kart, odsłonięcie, samoocena Powtórz/Trudne/Umiem/Łatwe z podglądem terminu, pominięcie, zgłoszenie słabej karty, notatka, podsumowanie, wznowienie po restarcie i bez sieci, zakładki Projekty/Nauka/Postęp, ustawienia, wbudowany przykład offline.
-- Kontrole: analiza bez uwag, 84 testy (harmonogram z dniami kalendarzowymi, plan sesji, transakcja oceny i podwójne dotknięcie, restart w połowie sesji, statystyki, przepływ UI offline, zmiana motywu i języka). Zrzuty ekranów na przykładzie sprawdzone lokalnie.
-- Release APK buduje się (`flutter build apk --release`); Maven Central okresowo zwraca 429, pomaga ponowienie.
-- Niezweryfikowane: telefon, strefy czasowe inne niż UTC na urządzeniu.
-- Następny krok **E06** (#7): mapa folderów z drzewa Git i graf importów jednego pliku (Dart: względne i `package:` z pubspec, inne języki heurystycznie), parser Darta tylko po próbie rozmiaru i czasu.
+- Etap **E06** zakończony (gałąź `feat/E06-structure`, issue #7). Działa mapa folderów zapisanej wersji i graf zależności jednego pliku (importy, importujący, cykle), dodawanie niepobranego pliku z mapy, akcja „Zależności” w podglądzie pliku. Przykład offline ma teraz `lib/main.dart` z importem.
+- Kontrole: analiza bez uwag, 92 testy (parsery importów w 10+ językach, rozwiązywanie ścieżek, mapa folderów, przepływ mapa → plik → graf → sąsiad). Zrzuty sprawdzone lokalnie.
+- Decyzja: bez `analyzer` (rozmiar, zgodność z drift_dev, brak pomiaru na telefonie); tryb tekstowy i heurystyki zostają.
+- Niezweryfikowane: telefon, duże monorepo z wieloma pubspec.yaml.
+- Następny krok **E07** (#8): odświeżenie projektu do najnowszego commita, porównanie zapisanych tekstów lokalnie, karty „co się zmieniło”, zachowanie harmonogramu niezmienionych kart.
 
 Zakres stały: 0 zł, Android, prywatne dane lokalne. ExplainMyCode przyjmuje link do dowolnego publicznego repo na github.com. Pobiera wybrane pliki anonimowo przez publiczny REST. Bez logowania, tokenów, listy dopuszczonych repo, ograniczenia do Darta, importu ZIP i wykonywania pobranego kodu. Przy limicie nauka z lokalnych kart. Pytania powstają lokalnie z tekstu i opcjonalnie składni. Źródło ustaleń: PLAN.md. Technika: REALIZACJA.md. Polecenia: WARSZTAT.md.
 

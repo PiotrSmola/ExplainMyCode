@@ -19,6 +19,21 @@ const sampleMetadata = RepoMetadata(
 /// Synthetic files written for the app. They are not taken from any
 /// existing project.
 const sampleFiles = <String, String>{
+  'lib/main.dart': r'''
+import 'shopping_list.dart';
+
+void main() {
+  final list = ShoppingList()
+    ..add('Apples', quantity: 3)
+    ..add('bread')
+    ..add('apples');
+  list.remove('Bread');
+  for (final name in list.sortedNames()) {
+    print(name);
+  }
+  print('Total: ${list.totalItems}');
+}
+''',
   'lib/shopping_list.dart': r'''
 /// A small shopping list with quantities.
 class ShoppingList {
