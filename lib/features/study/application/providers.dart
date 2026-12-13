@@ -4,6 +4,8 @@ import '../../../core/db/database.dart';
 import '../../../core/providers.dart';
 import '../../projects/application/providers.dart';
 import '../data/card_repository.dart';
+import '../data/session_repository.dart';
+import '../domain/session_planner.dart';
 
 final cardRepositoryProvider = Provider<CardRepository>(
   (ref) => CardRepository(
@@ -21,3 +23,28 @@ final loadedCardProvider = FutureProvider.autoDispose
     .family<LoadedCard?, String>(
       (ref, cardId) => ref.watch(cardRepositoryProvider).load(cardId),
     );
+
+final sessionRepositoryProvider = Provider<SessionRepository>(
+  (ref) => SessionRepository(
+    ref.watch(databaseProvider),
+    clock: ref.watch(clockProvider),
+  ),
+);
+
+final activeSessionProvider = StreamProvider<StudySession?>(
+  (ref) => ref.watch(sessionRepositoryProvider).watchActive(),
+);
+
+final sessionProvider = StreamProvider.autoDispose
+    .family<StudySession?, String>(
+      (ref, id) => ref.watch(sessionRepositoryProvider).watchSession(id),
+    );
+
+/// All cards that can be studied offline, for the counts on the study tab.
+final candidatesProvider = StreamProvider<List<PlanCandidate>>(
+  (ref) => ref.watch(sessionRepositoryProvider).watchCandidates(),
+);
+
+final progressProvider = StreamProvider<ProgressStats>(
+  (ref) => ref.watch(sessionRepositoryProvider).watchProgress(),
+);

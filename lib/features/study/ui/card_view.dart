@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/platform.dart';
 import '../../../l10n/strings.dart';
 import '../../projects/domain/repo_ref.dart';
+import '../../settings/settings.dart';
 import '../../source/domain/language.dart';
 import '../../source/ui/code_view.dart';
 import '../data/card_repository.dart';
@@ -18,10 +19,14 @@ final platformProvider = Provider<PlatformBridge>(
 );
 
 /// Text size multiplier for code, adjustable in settings.
-final codeScaleProvider = StateProvider<double>((ref) => 1);
+final codeScaleProvider = Provider<double>(
+  (ref) => ref.watch(settingsProvider.select((s) => s.codeScale)),
+);
 
 /// Whether long code lines wrap, adjustable in settings.
-final codeWrapProvider = StateProvider<bool>((ref) => false);
+final codeWrapProvider = Provider<bool>(
+  (ref) => ref.watch(settingsProvider.select((s) => s.codeWrap)),
+);
 
 /// Shows one card. Before [revealed] the hidden text is not part of the
 /// widget tree at all, so it cannot leak through selection, the clipboard or

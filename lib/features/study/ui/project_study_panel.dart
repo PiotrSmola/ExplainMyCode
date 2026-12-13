@@ -6,6 +6,7 @@ import '../../../l10n/strings.dart';
 import '../application/providers.dart';
 import '../domain/cards.dart';
 import 'card_browser_screen.dart';
+import 'session_screen.dart';
 
 /// Card summary and study entry points on the project screen.
 class ProjectStudyPanel extends ConsumerWidget {
@@ -43,6 +44,15 @@ class ProjectStudyPanel extends ConsumerWidget {
                     label: Text('${cardKindLabel(t, key)}: $value'),
                   ),
               ],
+            ),
+            const SizedBox(height: 8),
+            FilledButton.icon(
+              key: const ValueKey('study-project'),
+              icon: const Icon(Icons.school_outlined),
+              label: Text(t.studyProject),
+              onPressed: cards.isEmpty
+                  ? null
+                  : () => startSession(context, ref, repoId: repo.repoId),
             ),
             const SizedBox(height: 8),
             OutlinedButton.icon(

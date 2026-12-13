@@ -3,7 +3,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../../../l10n/strings.dart';
-import '../../demo/demo_screen.dart';
+import '../../demo/sample_project.dart';
+import '../../settings/settings_screen.dart';
+import '../../study/application/providers.dart';
 import '../domain/repo_ref.dart';
 import '../application/providers.dart';
 import 'messages.dart';
@@ -17,7 +19,10 @@ class ProjectsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final t = Strings.of(context)!;
     return Scaffold(
-      appBar: AppBar(title: Text(t.appTitle)),
+      appBar: AppBar(
+        title: Text(t.appTitle),
+        actions: const [SettingsButton()],
+      ),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
@@ -33,9 +38,7 @@ class ProjectsScreen extends ConsumerWidget {
                   key: const ValueKey('try-example'),
                   icon: const Icon(Icons.school_outlined),
                   label: Text(t.tryExample),
-                  onPressed: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(builder: (_) => const DemoScreen()),
-                  ),
+                  onPressed: () => openSampleProject(context, ref),
                 ),
               ],
             ),
@@ -194,4 +197,16 @@ class ProjectList extends ConsumerWidget {
       ],
     );
   }
+}
+
+/// Installs the built-in example if needed and opens it.
+Future<void> openSampleProject(BuildContext context, WidgetRef ref) async {
+  final navigator = Navigator.of(context);
+  final id = await installSampleProject(
+    ref.read(libraryProvider),
+    ref.read(cardRepositoryProvider),
+  );
+  await navigator.push(
+    MaterialPageRoute<void>(builder: (_) => ProjectScreen(repoId: id)),
+  );
 }
