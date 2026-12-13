@@ -9,6 +9,7 @@ class PlanCandidate {
     required this.status,
     required this.startLine,
     required this.endLine,
+    this.kind = 'recall',
     this.dueUtc,
   });
 
@@ -20,6 +21,7 @@ class PlanCandidate {
   final String status;
   final int startLine;
   final int endLine;
+  final String kind;
   final DateTime? dueUtc;
 
   /// Different card kinds on the same lines share a spot.

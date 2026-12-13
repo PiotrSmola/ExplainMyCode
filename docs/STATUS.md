@@ -1,9 +1,9 @@
 # ExplainMyCode • stan prac
 
-- Etap **E07** zakończony (gałąź `feat/E07-changes`, issue #8). Działa sprawdzanie nowszej wersji (pobiera tylko zmienione pliki do nauki), stan częściowy przy limicie, porównanie dwóch zapisanych wersji offline, widok różnic pliku, karty „Co się zmieniło” z pytaniem o test.
-- Kontrole: analiza bez uwag, 104 testy (diff, karty zmian, aktualizacja: bez zmian / zmiana / limit i ponowienie / usunięty plik, przepływ UI menu → komunikat → porównanie → diff).
-- Niezweryfikowane: telefon, aktualizacja dużego repo z obciętym drzewem na żywym API.
-- Następny krok **E08** (#9): tryb rozmowy próbnej z nagraniem odpowiedzi (natywny MediaRecorder przez MethodChannel, RECORD_AUDIO po dotknięciu, max 90 s, odsłuch, kasowanie).
+- Etap **E08** zakończony (gałąź `feat/E08-interview`, issue #9). Działa tryb rozmowy próbnej: pytania otwarte, nagranie odpowiedzi (natywny MediaRecorder, max 90 s), odsłuch, kasowanie, ocena jak w sesji; nagrania w ustawieniach.
+- Kontrole: analiza bez uwag, 109 testów (magazyn nagrań, przepływ: uprawnienie po dotknięciu, nagranie, limit, odsłuch, usunięcie, odmowa uprawnienia). Kotlin skompilowany w buildzie release (arm64).
+- Niezweryfikowane: nagrywanie i odtwarzanie na prawdziwym telefonie (emulator/telefon niedostępny w tym środowisku).
+- Następny krok **E09** (#10): filtry i wyszukiwanie kart, przywracanie zgłoszonych, eksport własnych notatek i ocen (bez treści kodu), przegląd dostępności.
 
 Zakres stały: 0 zł, Android, prywatne dane lokalne. ExplainMyCode przyjmuje link do dowolnego publicznego repo na github.com. Pobiera wybrane pliki anonimowo przez publiczny REST. Bez logowania, tokenów, listy dopuszczonych repo, ograniczenia do Darta, importu ZIP i wykonywania pobranego kodu. Przy limicie nauka z lokalnych kart. Pytania powstają lokalnie z tekstu i opcjonalnie składni. Źródło ustaleń: PLAN.md. Technika: REALIZACJA.md. Polecenia: WARSZTAT.md.
 
