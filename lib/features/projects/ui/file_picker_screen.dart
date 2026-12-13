@@ -1,0 +1,441 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../../core/cancel.dart';
+import '../../../core/format.dart';
+import '../../../l10n/strings.dart';
+import '../../source/domain/file_filter.dart';
+import '../../source/domain/language.dart';
+import '../application/providers.dart';
+import '../application/tree_browser.dart';
+import '../data/repo_source.dart';
+import '../domain/repo_models.dart';
+import '../domain/repo_ref.dart';
+import 'messages.dart';
+import 'repo_preview_screen.dart';
+
+/// How many files are downloaded in one go at the start.
+const maxFilesPerDownload = 3;
+
+/// Called with the chosen files once the user confirms the download.
+typedef DownloadAction = Future<void> Function(
+  BuildContext context,
+  TreeBrowser browser,
+  List<FileInfo> files,
+);
+
+/// Lists files of the latest commit and lets the user pick a few of them.
+class FilePickerScreen extends ConsumerStatefulWidget {
+  const FilePickerScreen({
+    super.key,
+    required this.repo,
+    required this.metadata,
+    required this.onDownload,
+    this.alreadyDownloaded = const {},
+  });
+
+  final RepoRef repo;
+  final RepoMetadata metadata;
+  final DownloadAction onDownload;
+
+  /// Paths stored before; shown as already available.
+  final Set<String> alreadyDownloaded;
+
+  @override
+  ConsumerState<FilePickerScreen> createState() => _FilePickerScreenState();
+}
+
+class _FilePickerScreenState extends ConsumerState<FilePickerScreen> {
+  final _cancel = CancelToken();
+  TreeBrowser? _browser;
+  Object? _error;
+  bool _empty = false;
+  bool _loadingDir = false;
+  String _dir = '';
+  List<TreeEntry> _entries = const [];
+  final _selected = <String, FileInfo>{};
+  List<FileInfo> _suggested = const [];
+  final _shownGroups = <DirectoryGroup>{};
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void dispose() {
+    _cancel.cancel();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    setState(() {
+      _error = null;
+      _browser = null;
+      _empty = false;
+    });
+    final source = ref.read(repoSourceProvider);
+    try {
+      final head = await source.head(
+        widget.repo,
+        branch: widget.metadata.defaultBranch,
+        cancel: _cancel,
+      );
+      if (!mounted) return;
+      if (head == null) {
+        setState(() => _empty = true);
+        return;
+      }
+      final browser = TreeBrowser(source, widget.repo, head);
+      await browser.load(cancel: _cancel);
+      final entries = await browser.list('', cancel: _cancel);
+      if (!mounted) return;
+      final suggested = suggestFiles(
+        browser.classifiedFiles().where(
+          (f) => !widget.alreadyDownloaded.contains(f.path),
+        ),
+        count: maxFilesPerDownload,
+      );
+      setState(() {
+        _browser = browser;
+        _entries = entries;
+        _suggested = suggested;
+        _selected
+          ..clear()
+          ..addEntries(suggested.map((f) => MapEntry(f.path, f)));
+      });
+    } on Object catch (error) {
+      if (mounted) setState(() => _error = error);
+    }
+  }
+
+  Future<void> _open(String dir) async {
+    final browser = _browser!;
+    setState(() => _loadingDir = !browser.isLoaded(dir));
+    try {
+      final entries = await browser.list(dir, cancel: _cancel);
+      if (!mounted) return;
+      setState(() {
+        _dir = dir;
+        _entries = entries;
+        _loadingDir = false;
+      });
+    } on Object catch (error) {
+      if (!mounted) return;
+      setState(() => _loadingDir = false);
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(errorText(context, error))));
+    }
+  }
+
+  void _toggle(FileInfo file) {
+    final t = Strings.of(context)!;
+    setState(() {
+      if (_selected.remove(file.path) != null) return;
+      if (_selected.length >= maxFilesPerDownload) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(content: Text(t.selectionLimit(maxFilesPerDownload))),
+          );
+        return;
+      }
+      _selected[file.path] = file;
+    });
+  }
+
+  Future<void> _download() async {
+    setState(() => _busy = true);
+    try {
+      await widget.onDownload(context, _browser!, _selected.values.toList());
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Strings.of(context)!;
+    final browser = _browser;
+    final Widget body;
+    if (_error != null) {
+      body = ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          ErrorPanel(message: errorText(context, _error!), onRetry: _load),
+        ],
+      );
+    } else if (_empty) {
+      body = ListView(
+        padding: const EdgeInsets.all(16),
+        children: [NoticeCard(icon: Icons.inbox_outlined, text: t.emptyRepo)],
+      );
+    } else if (browser == null) {
+      body = LoadingPanel(
+        label: t.loadingTree,
+        onCancel: () => Navigator.of(context).maybePop(),
+      );
+    } else {
+      body = _buildBrowser(context, browser);
+    }
+
+    return PopScope(
+      canPop: !_busy,
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(t.chooseFiles),
+          bottom: browser == null
+              ? null
+              : PreferredSize(
+                  preferredSize: const Size.fromHeight(24),
+                  child: Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: Text(
+                      '${widget.repo.fullName} • ${t.commitLabel(shortSha(browser.head.commitSha))}',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ),
+                ),
+        ),
+        body: SafeArea(child: body),
+        bottomNavigationBar: browser == null
+            ? null
+            : _DownloadBar(
+                count: _selected.length,
+                busy: _busy,
+                rateLimit: ref.read(repoSourceProvider).rateLimit,
+                onPressed: _selected.isEmpty || _busy ? null : _download,
+              ),
+      ),
+    );
+  }
+
+  Widget _buildBrowser(BuildContext context, TreeBrowser browser) {
+    final t = Strings.of(context)!;
+    final theme = Theme.of(context);
+    final files = <FileInfo>[];
+    final dirs = <TreeEntry>[];
+    for (final e in _entries) {
+      if (e.type == TreeEntryType.tree) {
+        final groups = classifyEntry(
+          TreeEntry(
+            path: '${e.path}/x',
+            type: TreeEntryType.blob,
+            mode: '100644',
+            sha: e.sha,
+          ),
+        ).groups;
+        if (groups.difference(_shownGroups).isEmpty) dirs.add(e);
+      } else {
+        final info = classifyEntry(e);
+        if (info.groups.difference(_shownGroups).isEmpty) files.add(info);
+      }
+    }
+    dirs.sort((a, b) => a.path.toLowerCase().compareTo(b.path.toLowerCase()));
+    files.sort((a, b) => a.path.toLowerCase().compareTo(b.path.toLowerCase()));
+    final textFiles = browser.classifiedFiles().where((f) => f.selectable);
+
+    return ListView(
+      padding: const EdgeInsets.only(bottom: 24),
+      children: [
+        if (!browser.complete)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+            child: NoticeCard(icon: Icons.account_tree, text: t.treePartial),
+          ),
+        if (browser.complete && textFiles.isEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+            child: NoticeCard(icon: Icons.block, text: t.noTextFiles),
+          ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            children: [
+              for (final group in DirectoryGroup.values)
+                FilterChip(
+                  label: Text(_groupLabel(t, group)),
+                  selected: _shownGroups.contains(group),
+                  onSelected: (on) => setState(
+                    () => on
+                        ? _shownGroups.add(group)
+                        : _shownGroups.remove(group),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        if (_suggested.isNotEmpty && _dir.isEmpty) ...[
+          _SectionTitle(t.suggested),
+          for (final f in _suggested) _fileTile(context, f, showPath: true),
+          const Divider(),
+        ],
+        _SectionTitle(_dir.isEmpty ? t.rootDirectory : _dir),
+        if (_dir.isNotEmpty)
+          ListTile(
+            leading: const Icon(Icons.arrow_upward),
+            title: Text(t.parentDirectory),
+            onTap: () => _open(
+              _dir.contains('/')
+                  ? _dir.substring(0, _dir.lastIndexOf('/'))
+                  : '',
+            ),
+          ),
+        if (_loadingDir) const LinearProgressIndicator(),
+        for (final d in dirs)
+          ListTile(
+            leading: const Icon(Icons.folder_outlined),
+            title: Text(d.name),
+            subtitle: browser.fileCount(d.path) == null
+                ? null
+                : Text(t.fileCount(browser.fileCount(d.path)!)),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: _loadingDir ? null : () => _open(d.path),
+          ),
+        for (final f in files) _fileTile(context, f),
+        if (dirs.isEmpty && files.isEmpty && !_loadingDir)
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: Text(t.directoryEmpty, style: theme.textTheme.bodyMedium),
+          ),
+      ],
+    );
+  }
+
+  Widget _fileTile(BuildContext context, FileInfo f, {bool showPath = false}) {
+    final t = Strings.of(context)!;
+    final locale = Localizations.localeOf(context).toLanguageTag();
+    final stored = widget.alreadyDownloaded.contains(f.path);
+    final details = [
+      f.language.label,
+      if (f.entry.size != null) formatBytes(f.size, locale),
+      if (f.skip != null) _skipLabel(t, f.skip!),
+      if (stored) t.alreadyStored,
+    ].join(' • ');
+    return CheckboxListTile(
+      key: ValueKey('file-${f.path}'),
+      value: stored || _selected.containsKey(f.path),
+      onChanged: f.selectable && !stored ? (_) => _toggle(f) : null,
+      secondary: Icon(_categoryIcon(f.language.category)),
+      title: Text(showPath ? f.path : f.entry.name),
+      subtitle: Text(details),
+      controlAffinity: ListTileControlAffinity.trailing,
+    );
+  }
+}
+
+class _SectionTitle extends StatelessWidget {
+  const _SectionTitle(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+    child: Text(
+      text,
+      style: Theme.of(context).textTheme.titleSmall
+          ?.copyWith(color: Theme.of(context).colorScheme.primary),
+    ),
+  );
+}
+
+class _DownloadBar extends StatelessWidget {
+  const _DownloadBar({
+    required this.count,
+    required this.busy,
+    required this.rateLimit,
+    required this.onPressed,
+  });
+
+  final int count;
+  final bool busy;
+  final RateLimitStatus? rateLimit;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Strings.of(context)!;
+    final limit = rateLimit;
+    return Material(
+      elevation: 3,
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(t.selectedCount(count, maxFilesPerDownload)),
+                    if (limit != null)
+                      Text(
+                        t.requestsLeft(
+                          limit.remaining,
+                          limit.limit,
+                          formatClock(context, limit.resetAt),
+                        ),
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 12),
+              FilledButton.icon(
+                key: const ValueKey('download'),
+                onPressed: onPressed,
+                icon: busy
+                    ? const SizedBox.square(
+                        dimension: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.download),
+                label: Text(t.downloadFiles(count)),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+IconData _categoryIcon(FileCategory category) => switch (category) {
+  FileCategory.code => Icons.code,
+  FileCategory.docs => Icons.article_outlined,
+  FileCategory.config => Icons.tune,
+  FileCategory.text => Icons.description_outlined,
+};
+
+String _groupLabel(Strings t, DirectoryGroup group) => switch (group) {
+  DirectoryGroup.tests => t.filterTests,
+  DirectoryGroup.vendor => t.filterVendor,
+  DirectoryGroup.build => t.filterBuild,
+  DirectoryGroup.generated => t.filterGenerated,
+};
+
+String _skipLabel(Strings t, SkipReason reason) => switch (reason) {
+  SkipReason.symlink => t.skipSymlink,
+  SkipReason.submodule => t.skipSubmodule,
+  SkipReason.binary => t.skipBinary,
+  SkipReason.minified => t.skipMinified,
+  SkipReason.lockfile => t.skipLockfile,
+  SkipReason.secret => t.skipSecret,
+  SkipReason.generated => t.skipGenerated,
+  SkipReason.tooLarge => t.skipTooLarge,
+  SkipReason.empty => t.skipEmpty,
+};
+
+/// Error text for a single file whose content cannot be studied.
+String fileProblemText(Strings t, Object problem) => switch (problem) {
+  RepoSourceException(kind: RepoErrorKind.tooLarge) => t.skipTooLarge,
+  RepoSourceException() => t.errorUnexpected,
+  _ => t.errorUnexpected,
+};

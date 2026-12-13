@@ -1,11 +1,10 @@
 # ExplainMyCode • stan prac
 
-- Etap **E01** zakończony (gałąź `feat/E01-repo-link`, issue #2). Działa parser linku GitHuba, formularz z „Wklej” na dotknięcie, karta metadanych przez wstrzykiwany `RepoSource`, demonstracja jako „Wypróbuj na przykładzie”.
-- Kontrole: `bash tool/check.sh` – format, analiza bez uwag, 17 testów (parser, formularz, schowek, błąd z ponowieniem). Testy używają `FakeRepoSource`, bez sieci.
-- Środowisko: Flutter 3.50.1, Dart 3.14.0, JDK 21, Android SDK 36, Build Tools 36.0.0, NDK 28.2.13676358. Gradle przy Maven Central może dostać 429 – pomaga `org.gradle.workers.max=2` w `~/.gradle/gradle.properties` i ponowienie.
-- Niezweryfikowane: telefon. Aplikacja nie ma jeszcze klienta HTTP (E02), więc karta metadanych w aplikacji pokazuje błąd.
-- Decyzje: Riverpod 2.6.1 do wstrzykiwania zależności, `material_ui` zamiast `package:flutter/material.dart` jak w starterze.
-- Następny krok **E02** (#3): `GitHubRestSource` na `dart:io HttpClient`, limity rozmiaru, obsługa 404/403/429/409, testy na fikcyjnym transporcie.
+- Etap **E02** zakończony (gałąź `feat/E02-github-client`, issue #3). Działa: metadane → najnowszy commit gałęzi domyślnej → drzewo (pełne lub katalogami) → wybór do 3 plików z filtrami i propozycjami → pobranie i podgląd z numerami linii. Licznik pozostałych zapytań z nagłówków.
+- Kontrole: `bash tool/check.sh` – analiza bez uwag, 39 testów. Klient testowany na fikcyjnym transporcie (nagłówki, 304, 404/403/429/409, przekierowania, obcięte drzewo, Base64, limity).
+- Próba ręczna na prawdziwym API z kontenera: PiotrSmola/ExplainMyCode przeszło metadane, commit, drzewo i propozycje. Inne repozytoria blokuje proxy środowiska roboczego (403), więc pełną próbę na obcych repo trzeba zrobić na telefonie.
+- Niezweryfikowane: telefon, rzeczywisty limit 60/h bez tokenu.
+- Następny krok **E03** (#4): Drift (wersje z WARSZTAT.md), schemaVersion 1, zapis projektu, migawki, wpisów i źródeł, biblioteka offline, usuwanie projektu.
 
 Zakres stały: 0 zł, Android, prywatne dane lokalne. ExplainMyCode przyjmuje link do dowolnego publicznego repo na github.com. Pobiera wybrane pliki anonimowo przez publiczny REST. Bez logowania, tokenów, listy dopuszczonych repo, ograniczenia do Darta, importu ZIP i wykonywania pobranego kodu. Przy limicie nauka z lokalnych kart. Pytania powstają lokalnie z tekstu i opcjonalnie składni. Źródło ustaleń: PLAN.md. Technika: REALIZACJA.md. Polecenia: WARSZTAT.md.
 
