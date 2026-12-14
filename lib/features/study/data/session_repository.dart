@@ -52,6 +52,8 @@ class SessionSummary {
   });
 
   final Map<Outcome, int> counts;
+
+  /// Study time: each pause between answers counts up to five minutes.
   final Duration duration;
 
   /// Cards in the same scope that are still due now.
@@ -86,6 +88,10 @@ class ProgressStats {
 }
 
 const _graded = ['again', 'hard', 'good', 'easy'];
+
+/// The longest pause between two answers that counts as study time.
+/// Sessions can be resumed days later; such breaks count only up to it.
+const _longestPause = Duration(minutes: 5);
 
 /// Statuses of cards that sessions may schedule. Archived cards belong to an
 /// older version and flagged ones were put aside by the learner.
@@ -334,6 +340,15 @@ class SessionRepository {
     }
     final end =
         s.row.finishedAtUtc ?? (reviews.isEmpty ? _now : reviews.last.atUtc);
+    var duration = Duration.zero;
+    var previous = s.row.startedAtUtc;
+    for (final at in [for (final r in reviews) r.atUtc, end]) {
+      final pause = at.difference(previous);
+      if (pause > Duration.zero) {
+        duration += pause > _longestPause ? _longestPause : pause;
+      }
+      previous = at;
+    }
     final now = _now;
     final scope = await candidates(repoId: s.row.repoId);
     DateTime? nextDue;
@@ -345,7 +360,7 @@ class SessionRepository {
     }
     return SessionSummary(
       counts: counts,
-      duration: end.difference(s.row.startedAtUtc),
+      duration: duration,
       dueLeft: countToday(scope, now).due,
       nextDueUtc: nextDue,
     );

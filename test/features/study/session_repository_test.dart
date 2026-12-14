@@ -155,6 +155,21 @@ void main() {
     expect(await sessions.watchActive().first, isNull);
   });
 
+  test('session time leaves out long breaks', () async {
+    await installSampleProject(LibraryRepository(db, clock: clock), cards);
+    final id = (await sessions.start(size: 3))!;
+    clock.advance(const Duration(minutes: 1));
+    expect(await sessions.answer(id, 0, Outcome.good), isTrue);
+    // The app was closed overnight before the session was resumed.
+    clock.advance(const Duration(hours: 14));
+    expect(await sessions.answer(id, 1, Outcome.good), isTrue);
+    clock.advance(const Duration(minutes: 2));
+    expect(await sessions.answer(id, 2, Outcome.hard), isTrue);
+
+    final summary = await sessions.summary(id);
+    expect(summary.duration, const Duration(minutes: 8));
+  });
+
   test('notes are saved, updated and removed when emptied', () async {
     await sessions.saveNote('card1', '  My words  ');
     expect((await sessions.note('card1'))!.body, 'My words');
