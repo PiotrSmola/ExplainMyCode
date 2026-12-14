@@ -152,8 +152,12 @@ class ProjectScreen extends ConsumerWidget {
     if (confirmed != true || !context.mounted) return;
     final library = ref.read(libraryProvider);
     final cleaner = ref.read(recordingCleanerProvider);
+    final sessions = ref.read(sessionRepositoryProvider);
     final selection = ref.read(selectedProjectProvider.notifier);
     final recordings = await library.deleteProject(repo.repoId);
+    // A session started from the study tab mixes projects: it loses the
+    // deleted cards, and ends when none are left.
+    await sessions.dropUnstudyableCards();
     // A project shown beside the project list closes with it.
     if (selection.state == repo.repoId) selection.state = null;
     await cleaner(recordings);
@@ -351,6 +355,7 @@ class _StudyFileTileState extends ConsumerState<_StudyFileTile> {
         onSelected: (value) async {
           final library = ref.read(libraryProvider);
           final cards = ref.read(cardRepositoryProvider);
+          final sessions = ref.read(sessionRepositoryProvider);
           switch (value) {
             case 'download':
               await _downloadAgain();
@@ -358,6 +363,8 @@ class _StudyFileTileState extends ConsumerState<_StudyFileTile> {
               await library.setPinned(repo.repoId, file.path, !file.pinned);
             case 'remove':
               await library.removeStudyFile(repo.repoId, file.path);
+              // Unfinished sessions lose the removed cards.
+              await sessions.dropUnstudyableCards();
             case 'language':
               if (!context.mounted) return;
               final chosen = await showDialog<String>(
@@ -397,6 +404,8 @@ class _StudyFileTileState extends ConsumerState<_StudyFileTile> {
                   chosen.isEmpty ? null : chosen,
                 );
                 await cards.syncProject(repo.repoId);
+                // Cards of the old language are archived.
+                await sessions.dropUnstudyableCards();
                 messenger.showSnackBar(
                   SnackBar(content: Text(t.languageSet(label, file.path))),
                 );
