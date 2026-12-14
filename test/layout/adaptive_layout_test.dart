@@ -31,8 +31,9 @@ class _Device {
 
   bool get halfOpen => fold == DisplayFeatureState.postureHalfOpened;
 
-  /// Whether lists show the chosen item beside them.
-  bool get split => size.width >= 840 || halfOpen;
+  /// Whether lists show the chosen item beside them: in windows wide and
+  /// tall enough, or divided by a fold.
+  bool get split => (size.width >= 840 && size.height >= 480) || halfOpen;
 }
 
 const _devices = [

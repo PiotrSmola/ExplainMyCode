@@ -35,7 +35,9 @@ void main() {
   test('expanded windows and windows divided by a fold show both panes', () {
     expect(PaneSplit.splits(const Size(800, 1280), const []), isFalse);
     expect(PaneSplit.splits(_fold, const []), isFalse);
-    expect(PaneSplit.splits(const Size(852, 393), const []), isTrue);
+    // A phone in landscape is too short for two panes.
+    expect(PaneSplit.splits(const Size(852, 393), const []), isFalse);
+    expect(PaneSplit.splits(const Size(900, 480), const []), isTrue);
     expect(PaneSplit.splits(const Size(1280, 800), const []), isTrue);
     expect(PaneSplit.splits(_fold, [_foldLine]), isTrue);
   });
