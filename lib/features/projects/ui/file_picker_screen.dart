@@ -20,11 +20,14 @@ import '../../source/ui/language_label.dart';
 const maxFilesPerDownload = 3;
 
 /// Called with the chosen files once the user confirms the download.
+/// [cancel] stops the download; [onProgress] follows the stored files.
 typedef DownloadAction = Future<void> Function(
   BuildContext context,
   TreeBrowser browser,
-  List<FileInfo> files,
-);
+  List<FileInfo> files, {
+  required CancelToken cancel,
+  required void Function(int done, int total) onProgress,
+});
 
 /// Lists files of the latest commit and lets the user pick a few of them.
 class FilePickerScreen extends ConsumerStatefulWidget {
@@ -67,7 +70,12 @@ class _FilePickerScreenState extends ConsumerState<FilePickerScreen> {
   final _selected = <String, FileInfo>{};
   List<FileInfo> _suggested = const [];
   final _shownGroups = <DirectoryGroup>{};
-  bool _busy = false;
+
+  /// Stops the running download; null when nothing is downloaded.
+  CancelToken? _downloading;
+  (int, int)? _progress;
+
+  bool get _busy => _downloading != null;
 
   @override
   void initState() {
@@ -78,6 +86,7 @@ class _FilePickerScreenState extends ConsumerState<FilePickerScreen> {
   @override
   void dispose() {
     _cancel.cancel();
+    _downloading?.cancel();
     super.dispose();
   }
 
@@ -171,12 +180,36 @@ class _FilePickerScreenState extends ConsumerState<FilePickerScreen> {
   }
 
   Future<void> _download() async {
-    setState(() => _busy = true);
+    final files = _selected.values.toList();
+    final cancel = CancelToken();
+    setState(() {
+      _downloading = cancel;
+      _progress = (0, files.length);
+    });
     try {
-      await widget.onDownload(context, _browser!, _selected.values.toList());
+      await widget.onDownload(
+        context,
+        _browser!,
+        files,
+        cancel: cancel,
+        onProgress: (done, total) {
+          if (mounted) setState(() => _progress = (done, total));
+        },
+      );
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) {
+        setState(() {
+          _downloading = null;
+          _progress = null;
+        });
+      }
     }
+  }
+
+  void _cancelDownload() {
+    final cancel = _downloading;
+    if (cancel == null || cancel.isCancelled) return;
+    setState(cancel.cancel);
   }
 
   @override
@@ -207,6 +240,10 @@ class _FilePickerScreenState extends ConsumerState<FilePickerScreen> {
 
     return PopScope(
       canPop: !_busy,
+      // Back stops a running download, like its Cancel button.
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _cancelDownload();
+      },
       child: Scaffold(
         appBar: AppBar(
           title: Text(t.chooseFiles),
@@ -228,9 +265,12 @@ class _FilePickerScreenState extends ConsumerState<FilePickerScreen> {
             ? null
             : _DownloadBar(
                 count: _selected.length,
-                busy: _busy,
+                progress: _progress,
                 rateLimit: ref.read(repoSourceProvider).rateLimit,
                 onPressed: _selected.isEmpty || _busy ? null : _download,
+                onCancel: _downloading?.isCancelled ?? true
+                    ? null
+                    : _cancelDownload,
               ),
       ),
     );
@@ -371,15 +411,19 @@ class _SectionTitle extends StatelessWidget {
 class _DownloadBar extends StatelessWidget {
   const _DownloadBar({
     required this.count,
-    required this.busy,
+    required this.progress,
     required this.rateLimit,
     required this.onPressed,
+    required this.onCancel,
   });
 
   final int count;
-  final bool busy;
+
+  /// Stored and chosen files while a download runs.
+  final (int, int)? progress;
   final RateLimitStatus? rateLimit;
   final VoidCallback? onPressed;
+  final VoidCallback? onCancel;
 
   @override
   Widget build(BuildContext context) {
@@ -398,7 +442,14 @@ class _DownloadBar extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(t.selectedCount(count, maxFilesPerDownload)),
+                    if (progress case (final done, final total)) ...[
+                      Text(t.downloadProgress(done, total)),
+                      const SizedBox(height: 6),
+                      LinearProgressIndicator(
+                        value: total == 0 ? null : done / total,
+                      ),
+                    ] else
+                      Text(t.selectedCount(count, maxFilesPerDownload)),
                     if (limit != null)
                       Text(
                         t.requestsLeft(
@@ -412,17 +463,19 @@ class _DownloadBar extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 12),
-              FilledButton.icon(
-                key: const ValueKey('download'),
-                onPressed: onPressed,
-                icon: busy
-                    ? const SizedBox.square(
-                        dimension: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.download),
-                label: Text(t.downloadFiles(count)),
-              ),
+              if (progress != null)
+                OutlinedButton(
+                  key: const ValueKey('cancel-download'),
+                  onPressed: onCancel,
+                  child: Text(t.cancel),
+                )
+              else
+                FilledButton.icon(
+                  key: const ValueKey('download'),
+                  onPressed: onPressed,
+                  icon: const Icon(Icons.download),
+                  label: Text(t.downloadFiles(count)),
+                ),
             ],
           ),
         ),

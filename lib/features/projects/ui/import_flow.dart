@@ -18,7 +18,13 @@ import 'project_screen.dart';
 DownloadAction importAction(WidgetRef ref, RepoMetadata metadata) {
   final importer = ref.read(importerProvider);
   final selection = ref.read(selectedProjectProvider.notifier);
-  return (context, browser, files) async {
+  return (
+    context,
+    browser,
+    files, {
+    required cancel,
+    required onProgress,
+  }) async {
     final t = Strings.of(context)!;
     final messenger = ScaffoldMessenger.of(context);
     try {
@@ -26,6 +32,8 @@ DownloadAction importAction(WidgetRef ref, RepoMetadata metadata) {
         metadata: metadata,
         browser: browser,
         files: files,
+        cancel: cancel,
+        onProgress: onProgress,
       );
       final failed = result.outcome.files.where((f) => !f.ok).toList();
       final stopped = result.outcome.stoppedBy;
@@ -48,7 +56,8 @@ DownloadAction importAction(WidgetRef ref, RepoMetadata metadata) {
         messenger.showSnackBar(SnackBar(content: Text(notes.join('\n'))));
       }
     } on Object catch (error) {
-      if (!context.mounted) return;
+      // A cancelled download needs no message: the user stopped it.
+      if (cancel.isCancelled || !context.mounted) return;
       messenger.showSnackBar(
         SnackBar(content: Text(errorText(context, error))),
       );

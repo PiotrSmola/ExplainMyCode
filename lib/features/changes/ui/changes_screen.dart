@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/theme.dart';
+import '../../../core/cancel.dart';
 import '../../../core/db/database.dart';
 import '../../../core/format.dart';
 import '../../../core/layout/readable_width.dart';
@@ -24,12 +25,17 @@ Future<void> checkForUpdates(
   final t = Strings.of(context)!;
   final messenger = ScaffoldMessenger.of(context);
   final navigator = Navigator.of(context);
+  final updater = ref.read(updaterProvider);
+  final cancel = CancelToken();
   var open = true;
   showDialog<void>(
     context: context,
     barrierDismissible: false,
     builder: (context) => PopScope(
-      canPop: false,
+      // Back stops the check like Cancel does.
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) cancel.cancel();
+      },
       child: AlertDialog(
         content: Row(
           children: [
@@ -38,15 +44,25 @@ Future<void> checkForUpdates(
             Expanded(child: Text(t.checkingUpdates)),
           ],
         ),
+        actions: [
+          TextButton(
+            key: const ValueKey('cancel-update'),
+            onPressed: () {
+              cancel.cancel();
+              Navigator.pop(context);
+            },
+            child: Text(t.cancel),
+          ),
+        ],
       ),
     ),
   ).whenComplete(() => open = false);
   void close() {
-    if (open) navigator.pop();
+    if (open && !cancel.isCancelled) navigator.pop();
   }
 
   try {
-    final result = await ref.read(updaterProvider).update(repo.repoId);
+    final result = await updater.update(repo.repoId, cancel: cancel);
     close();
     if (!context.mounted) return;
     switch (result.state) {
@@ -101,7 +117,8 @@ Future<void> checkForUpdates(
     }
   } on Object catch (error) {
     close();
-    if (!context.mounted) return;
+    // A cancelled check needs no message: the user stopped it.
+    if (cancel.isCancelled || !context.mounted) return;
     messenger.showSnackBar(SnackBar(content: Text(errorText(context, error))));
   }
 }

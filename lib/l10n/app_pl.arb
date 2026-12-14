@@ -67,6 +67,7 @@
   "selectedCount": "Wybrano {count} z {max}",
   "selectionLimit": "Naraz możesz wybrać do {max} plików.",
   "downloadFiles": "{count, plural, =0{Pobierz} =1{Pobierz 1 plik} few{Pobierz {count} pliki} many{Pobierz {count} plików} other{Pobierz {count} pliku}}",
+  "downloadProgress": "{total, plural, =1{Pobrano {done} z 1 pliku} few{Pobrano {done} z {total} plików} many{Pobrano {done} z {total} plików} other{Pobrano {done} z {total} pliku}}",
   "requestsLeft": "Pozostało zapytań: {remaining}/{limit}, odnowienie o {time}",
   "downloadedTitle": "Pobrane pliki",
   "lineCount": "{count, plural, =1{1 linia} few{{count} linie} many{{count} linii} other{{count} linii}}",

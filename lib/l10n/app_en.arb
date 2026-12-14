@@ -150,6 +150,17 @@
       }
     }
   },
+  "downloadProgress": "{total, plural, =1{Downloaded {done} of 1 file} other{Downloaded {done} of {total} files}}",
+  "@downloadProgress": {
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
   "requestsLeft": "Requests left: {remaining}/{limit}, reset at {time}",
   "@requestsLeft": {
     "placeholders": {
