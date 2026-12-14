@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
@@ -10,6 +12,7 @@ import '../application/providers.dart';
 import '../data/session_repository.dart';
 import '../domain/scheduler.dart';
 import 'card_view.dart';
+import '../../interview/application/answer_recorder.dart';
 import '../../interview/application/providers.dart';
 import '../../interview/ui/recorder_panel.dart';
 
@@ -83,9 +86,24 @@ class _SessionStepState extends ConsumerState<_SessionStep> {
 
   StudySession get _session => widget.session;
 
+  AnswerSlot get _slot => (
+    cardId: _session.currentCardId!,
+    sessionId: _session.id,
+    position: _session.index,
+  );
+
+  /// Turns the microphone off before the card is left, so the answer is
+  /// stored with this card. See [AnswerRecorder.leave].
+  Future<void> _leaveCard() async {
+    if (!_session.isInterview) return;
+    await ref.read(answerRecorderProvider(_slot).notifier).leave();
+  }
+
   Future<void> _answer(Outcome outcome) async {
     if (_busy) return;
     setState(() => _busy = true);
+    await _leaveCard();
+    if (!mounted) return;
     final stored = await ref
         .read(sessionRepositoryProvider)
         .answer(_session.id, _session.index, outcome);
@@ -118,99 +136,104 @@ class _SessionStepState extends ConsumerState<_SessionStep> {
     final cardId = _session.currentCardId!;
     final loaded = ref.watch(loadedCardProvider(cardId));
     final total = _session.queue.length;
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(
-          _session.isInterview
-              ? t.interviewCardOf(_session.index + 1, total)
-              : t.cardOf(_session.index + 1, total),
-        ),
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(4),
-          child: LinearProgressIndicator(value: _session.index / total),
-        ),
-        actions: [
-          IconButton(
-            key: const ValueKey('note'),
-            tooltip: t.addNote,
-            icon: const Icon(Icons.edit_note),
-            onPressed: () => _editNote(cardId),
+    return PopScope(
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) unawaited(_leaveCard());
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(
+            _session.isInterview
+                ? t.interviewCardOf(_session.index + 1, total)
+                : t.cardOf(_session.index + 1, total),
           ),
-          PopupMenuButton<String>(
-            key: const ValueKey('session-menu'),
-            onSelected: (value) => switch (value) {
-              'flag' => _answer(Outcome.flag),
-              _ => _end(context),
-            },
-            itemBuilder: (_) => [
-              PopupMenuItem(
-                key: const ValueKey('flag'),
-                value: 'flag',
-                child: Text(t.flagCard),
-              ),
-              PopupMenuItem(
-                key: const ValueKey('end-session'),
-                value: 'end',
-                child: Text(t.endSession),
-              ),
-            ],
+          bottom: PreferredSize(
+            preferredSize: const Size.fromHeight(4),
+            child: LinearProgressIndicator(value: _session.index / total),
           ),
-        ],
-      ),
-      body: ReadableWidth(
-        child: switch (loaded) {
-          AsyncData(value: final card?) => ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
-              CardView(
-                card: card,
-                revealed: _revealed,
-                choice: _choice,
-                onChoice: (c) => setState(() => _choice = c),
-              ),
-              if (_session.isInterview) ...[
-                const SizedBox(height: 16),
-                RecorderPanel(cardId: cardId, sessionId: _session.id),
-              ],
-            ],
-          ),
-          AsyncData() || AsyncError() => Padding(
-            padding: const EdgeInsets.all(24),
-            child: Center(child: Text(t.cardUnavailable)),
-          ),
-          _ => const Center(child: CircularProgressIndicator()),
-        },
-      ),
-      // Outside the scrolling card, so revealing and grading stay in reach
-      // on short windows such as a phone in landscape.
-      bottomNavigationBar: ReadableWidth(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
-          child: _revealed
-              ? _GradeBar(
-                  step: loaded.value?.card.step ?? 0,
-                  enabled: !_busy,
-                  onGrade: _answer,
-                )
-              : Row(
-                  children: [
-                    TextButton(
-                      key: const ValueKey('skip'),
-                      onPressed: _busy ? null : () => _answer(Outcome.skip),
-                      child: Text(t.skip),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: FilledButton(
-                        key: const ValueKey('reveal'),
-                        onPressed: loaded.value == null
-                            ? null
-                            : () => setState(() => _revealed = true),
-                        child: Text(t.showSource),
-                      ),
-                    ),
-                  ],
+          actions: [
+            IconButton(
+              key: const ValueKey('note'),
+              tooltip: t.addNote,
+              icon: const Icon(Icons.edit_note),
+              onPressed: () => _editNote(cardId),
+            ),
+            PopupMenuButton<String>(
+              key: const ValueKey('session-menu'),
+              onSelected: (value) => switch (value) {
+                'flag' => _answer(Outcome.flag),
+                _ => _end(context),
+              },
+              itemBuilder: (_) => [
+                PopupMenuItem(
+                  key: const ValueKey('flag'),
+                  value: 'flag',
+                  child: Text(t.flagCard),
                 ),
+                PopupMenuItem(
+                  key: const ValueKey('end-session'),
+                  value: 'end',
+                  child: Text(t.endSession),
+                ),
+              ],
+            ),
+          ],
+        ),
+        body: ReadableWidth(
+          child: switch (loaded) {
+            AsyncData(value: final card?) => ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                CardView(
+                  card: card,
+                  revealed: _revealed,
+                  choice: _choice,
+                  onChoice: (c) => setState(() => _choice = c),
+                ),
+                if (_session.isInterview) ...[
+                  const SizedBox(height: 16),
+                  RecorderPanel(slot: _slot),
+                ],
+              ],
+            ),
+            AsyncData() || AsyncError() => Padding(
+              padding: const EdgeInsets.all(24),
+              child: Center(child: Text(t.cardUnavailable)),
+            ),
+            _ => const Center(child: CircularProgressIndicator()),
+          },
+        ),
+        // Outside the scrolling card, so revealing and grading stay in reach
+        // on short windows such as a phone in landscape.
+        bottomNavigationBar: ReadableWidth(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+            child: _revealed
+                ? _GradeBar(
+                    step: loaded.value?.card.step ?? 0,
+                    enabled: !_busy,
+                    onGrade: _answer,
+                  )
+                : Row(
+                    children: [
+                      TextButton(
+                        key: const ValueKey('skip'),
+                        onPressed: _busy ? null : () => _answer(Outcome.skip),
+                        child: Text(t.skip),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: FilledButton(
+                          key: const ValueKey('reveal'),
+                          onPressed: loaded.value == null
+                              ? null
+                              : () => setState(() => _revealed = true),
+                          child: Text(t.showSource),
+                        ),
+                      ),
+                    ],
+                  ),
+          ),
         ),
       ),
     );
@@ -218,7 +241,9 @@ class _SessionStepState extends ConsumerState<_SessionStep> {
 
   Future<void> _end(BuildContext context) async {
     final navigator = Navigator.of(context);
-    await ref.read(sessionRepositoryProvider).abandon(_session.id);
+    final sessions = ref.read(sessionRepositoryProvider);
+    await _leaveCard();
+    await sessions.abandon(_session.id);
     navigator.pop();
   }
 }
