@@ -119,9 +119,10 @@ class _FolderMapScreenState extends ConsumerState<FolderMapScreen> {
     final status = available ? t.availableOffline : t.notDownloaded;
     return ListTile(
       key: ValueKey('map-file-${f.path}'),
+      // An available file has its status in the subtitle.
       leading: Icon(
         available ? Icons.offline_pin_outlined : Icons.description_outlined,
-        semanticLabel: status,
+        semanticLabel: available ? null : status,
       ),
       title: Text(f.name),
       subtitle: Text(
@@ -155,9 +156,17 @@ class _StudiedBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (count == 0) return const SizedBox.shrink();
-    return Badge(
-      label: Text('$count'),
-      child: const Icon(Icons.school_outlined),
+    final scheme = Theme.of(context).colorScheme;
+    // A count of files, not a warning: no error red.
+    return Semantics(
+      label: Strings.of(context)!.studiedFilesBelow(count),
+      excludeSemantics: true,
+      child: Badge(
+        backgroundColor: scheme.secondaryContainer,
+        textColor: scheme.onSecondaryContainer,
+        label: Text('$count'),
+        child: const Icon(Icons.school_outlined),
+      ),
     );
   }
 }

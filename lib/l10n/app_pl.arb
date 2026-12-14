@@ -47,6 +47,8 @@
   "parentDirectory": "Poziom wyżej",
   "directoryEmpty": "Przy obecnych filtrach nie ma tu nic do pokazania.",
   "fileCount": "{count, plural, =1{1 plik} few{{count} pliki} many{{count} plików} other{{count} pliku}}",
+  "kindCount": "{kind} ({count})",
+  "studiedFilesBelow": "{count, plural, =1{1 plik do nauki} few{{count} pliki do nauki} many{{count} plików do nauki} other{{count} pliku do nauki}}",
   "filterTests": "Testy",
   "filterVendor": "Zależności",
   "filterBuild": "Wyniki budowania",

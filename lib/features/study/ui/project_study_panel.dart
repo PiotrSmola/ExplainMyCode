@@ -8,6 +8,7 @@ import '../application/providers.dart';
 import '../domain/cards.dart';
 import 'card_browser_screen.dart';
 import 'session_screen.dart';
+import '../../../core/widgets/info_label.dart';
 
 /// Card summary and study entry points on the project screen.
 class ProjectStudyPanel extends ConsumerWidget {
@@ -37,13 +38,13 @@ class ProjectStudyPanel extends ConsumerWidget {
             Text(t.cardCount(cards.length), style: theme.textTheme.titleMedium),
             const SizedBox(height: 8),
             Wrap(
-              spacing: 8,
-              runSpacing: 4,
+              spacing: 16,
+              runSpacing: 8,
               children: [
                 for (final MapEntry(:key, :value) in byKind.entries)
-                  Chip(
-                    avatar: Icon(cardKindIcon(key), size: 18),
-                    label: Text('${cardKindLabel(t, key)}: $value'),
+                  InfoLabel(
+                    icon: cardKindIcon(key),
+                    text: t.kindCount(cardKindLabel(t, key), value),
                   ),
               ],
             ),

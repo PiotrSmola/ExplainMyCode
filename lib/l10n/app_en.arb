@@ -82,6 +82,25 @@
       }
     }
   },
+  "kindCount": "{kind} ({count})",
+  "@kindCount": {
+    "placeholders": {
+      "kind": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "studiedFilesBelow": "{count, plural, =1{1 file to study} other{{count} files to study}}",
+  "@studiedFilesBelow": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "filterTests": "Tests",
   "filterVendor": "Dependencies",
   "filterBuild": "Build output",

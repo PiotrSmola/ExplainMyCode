@@ -239,9 +239,9 @@ class _StudyFileTile extends ConsumerWidget {
         : t.notDownloaded;
     return ListTile(
       contentPadding: EdgeInsets.zero,
+      // The status is in the subtitle; the icon only shows it.
       leading: Icon(
         file.available ? Icons.offline_pin_outlined : Icons.cloud_off_outlined,
-        semanticLabel: status,
       ),
       title: Text(file.path),
       subtitle: Text(
