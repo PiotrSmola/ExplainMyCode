@@ -465,6 +465,7 @@ class _SummaryView extends ConsumerWidget {
     final t = Strings.of(context)!;
     final theme = Theme.of(context);
     final summary = ref.watch(_summaryProvider(session.id));
+    final opening = ref.watch(openingProvider);
     return Scaffold(
       appBar: AppBar(title: Text(t.sessionDone)),
       body: ReadableWidth(
@@ -536,24 +537,15 @@ class _SummaryView extends ConsumerWidget {
               const SizedBox(height: 8),
               OutlinedButton(
                 key: const ValueKey('another-session'),
-                onPressed: () async {
-                  final navigator = Navigator.of(context);
-                  final id = await ref
-                      .read(sessionRepositoryProvider)
-                      .start(
+                onPressed: opening
+                    ? null
+                    : () => startSession(
+                        context,
+                        ref,
                         repoId: session.row.repoId,
-                        size: ref.read(settingsProvider).sessionSize,
-                      );
-                  if (id == null) {
-                    navigator.pop();
-                    return;
-                  }
-                  await navigator.pushReplacement(
-                    MaterialPageRoute<void>(
-                      builder: (_) => SessionScreen(sessionId: id),
-                    ),
-                  );
-                },
+                        interview: session.isInterview,
+                        replace: true,
+                      ),
                 child: Text(t.anotherSession),
               ),
             ],
