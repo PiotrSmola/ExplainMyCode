@@ -202,6 +202,78 @@ void main() {
     expect(await library.snapshot(42, head2.commitSha), isNull);
   });
 
+  test('adding files to a stored version keeps its commit details', () async {
+    final source = FakeRepoSource(
+      metadata: {sampleRepo: sampleMetadata},
+      files: {'a.py': 'print(1)\n', 'b.py': 'print(2)\n'},
+    );
+    final importer = ProjectImporter(source, library);
+    final committed = DateTime.utc(2026, 2, 20, 8);
+    final head = RepoHead(
+      commitSha: head1.commitSha,
+      treeSha: head1.treeSha,
+      message: 'Initial commit',
+      committedAt: committed,
+    );
+    final browser = TreeBrowser(source, sampleRepo, head);
+    await browser.load();
+    await importer.importFiles(
+      metadata: sampleMetadata,
+      browser: browser,
+      files: browser.classifiedFiles().where((f) => f.path == 'a.py').toList(),
+    );
+    final fetched = (await library.snapshot(42, head1.commitSha))!.fetchedAtUtc;
+
+    // A newer version is stored, but the earlier one stays active.
+    clock.advance(const Duration(hours: 1));
+    await library.saveSnapshot(
+      metadata: sampleMetadata,
+      head: const RepoHead(commitSha: 'c2c2c2c2', treeSha: 't2t2t2t2'),
+      entries: [entry('a.py', 'blobA2')],
+      complete: true,
+    );
+
+    // "Add files" knows only the commit and tree SHA of the active version.
+    clock.advance(const Duration(days: 2));
+    final again = TreeBrowser(source, sampleRepo, head1);
+    await again.load();
+    await importer.importFiles(
+      metadata: sampleMetadata,
+      browser: again,
+      files: again.classifiedFiles().where((f) => f.path == 'b.py').toList(),
+    );
+
+    final stored = (await library.snapshot(42, head1.commitSha))!;
+    expect(stored.message, 'Initial commit');
+    expect(stored.committedAtUtc?.toUtc(), committed);
+    expect(stored.fetchedAtUtc, fetched);
+    expect((await library.snapshots(42)).map((s) => s.commitSha), [
+      'c2c2c2c2',
+      head1.commitSha,
+    ]);
+    expect((await library.studyFiles(42)).map((f) => f.path), ['a.py', 'b.py']);
+  });
+
+  test('a complete version stays complete when saved again in part', () async {
+    await library.saveSnapshot(
+      metadata: sampleMetadata,
+      head: head1,
+      entries: [entry('a.py', 'blobA')],
+      complete: true,
+    );
+    await library.saveSnapshot(
+      metadata: sampleMetadata,
+      head: head1,
+      entries: [entry('lib/b.py', 'blobB')],
+      complete: false,
+    );
+    expect((await library.snapshot(42, head1.commitSha))!.completeScope, true);
+    expect(
+      (await library.entries(42, head1.commitSha)).map((e) => e.path),
+      unorderedEquals(['a.py', 'lib/b.py']),
+    );
+  });
+
   test('preferences round trip', () async {
     await library.setPreference('theme', 'dark');
     expect(await library.preference('theme'), 'dark');

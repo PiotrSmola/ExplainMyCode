@@ -150,9 +150,13 @@ class LibraryRepository {
               ),
             ),
           );
+      // A stored version keeps its commit details and the time it was first
+      // stored, which orders the versions: "Add files" saves it again with a
+      // head that has only the commit and tree SHA. Entries are only ever
+      // added, so a complete listing stays complete.
       await db
           .into(db.snapshots)
-          .insertOnConflictUpdate(
+          .insert(
             SnapshotsCompanion.insert(
               repoId: metadata.id,
               commitSha: head.commitSha,
@@ -161,6 +165,16 @@ class LibraryRepository {
               committedAtUtc: Value(head.committedAt?.toUtc()),
               fetchedAtUtc: now,
               completeScope: complete,
+            ),
+            onConflict: DoUpdate(
+              (old) => SnapshotsCompanion(
+                treeSha: Value(head.treeSha),
+                message: Value.absentIfNull(head.message),
+                committedAtUtc: Value.absentIfNull(head.committedAt?.toUtc()),
+                completeScope: complete
+                    ? const Value(true)
+                    : const Value.absent(),
+              ),
             ),
           );
       await db.batch((batch) {
