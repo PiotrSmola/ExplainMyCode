@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/documents.dart';
+import '../../../core/layout/readable_width.dart';
 import '../../../l10n/strings.dart';
 import '../application/providers.dart';
 import '../domain/export_data.dart';
@@ -64,112 +65,98 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
 
     return Scaffold(
       appBar: AppBar(title: Text(t.exportTitle)),
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 640),
-            child: ListView(
-              padding: const EdgeInsets.only(bottom: 24),
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-                  child: Text(t.exportIntro),
-                ),
-                SwitchListTile(
-                  key: const ValueKey('export-notes'),
-                  title: Text(t.exportNotes),
-                  value: _options.notes,
-                  onChanged: (v) =>
-                      setState(() => _options = _options.copyWith(notes: v)),
-                ),
-                SwitchListTile(
-                  key: const ValueKey('export-ratings'),
-                  title: Text(t.exportRatings),
-                  subtitle: Text(t.exportRatingsHint),
-                  value: _options.ratings,
-                  onChanged: (v) =>
-                      setState(() => _options = _options.copyWith(ratings: v)),
-                ),
-                SwitchListTile(
-                  key: const ValueKey('export-refs'),
-                  title: Text(t.exportRefs),
-                  subtitle: Text(t.exportRefsHint),
-                  value: _options.sourceRefs,
-                  onChanged: (v) => setState(
-                    () => _options = _options.copyWith(sourceRefs: v),
-                  ),
-                ),
-                ListTile(
-                  leading: const Icon(Icons.block),
-                  title: Text(t.exportNeverTitle),
-                  subtitle: Text(t.exportNever),
-                ),
-                if (_options.notes)
-                  Card(
-                    margin: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 8,
-                    ),
-                    color: theme.colorScheme.secondaryContainer,
-                    child: ListTile(
-                      leading: Icon(
-                        Icons.info_outline,
-                        color: theme.colorScheme.onSecondaryContainer,
-                      ),
-                      title: Text(
-                        t.exportQuoteWarning,
-                        style: TextStyle(
-                          color: theme.colorScheme.onSecondaryContainer,
-                        ),
-                      ),
-                    ),
-                  ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-                  child: Semantics(
-                    liveRegion: true,
-                    child: Text(
-                      key: const ValueKey('export-summary'),
-                      preview == null
-                          ? ''
-                          : _options.isEmpty
-                          ? t.exportChooseSomething
-                          : preview.isEmpty
-                          ? t.exportNothing
-                          : t.exportSummary(
-                              preview.cardCount,
-                              preview.noteCount,
-                            ),
-                      style: theme.textTheme.titleSmall,
-                    ),
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      FilledButton.icon(
-                        key: const ValueKey('export-markdown'),
-                        icon: const Icon(Icons.description_outlined),
-                        label: Text(t.exportMarkdown),
-                        onPressed: canExport
-                            ? () => _export(json: false)
-                            : null,
-                      ),
-                      OutlinedButton.icon(
-                        key: const ValueKey('export-json'),
-                        icon: const Icon(Icons.data_object),
-                        label: Text(t.exportJson),
-                        onPressed: canExport ? () => _export(json: true) : null,
-                      ),
-                    ],
-                  ),
-                ),
-              ],
+      body: ReadableWidth(
+        child: ListView(
+          padding: const EdgeInsets.only(bottom: 24),
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+              child: Text(t.exportIntro),
             ),
-          ),
+            SwitchListTile(
+              key: const ValueKey('export-notes'),
+              title: Text(t.exportNotes),
+              value: _options.notes,
+              onChanged: (v) =>
+                  setState(() => _options = _options.copyWith(notes: v)),
+            ),
+            SwitchListTile(
+              key: const ValueKey('export-ratings'),
+              title: Text(t.exportRatings),
+              subtitle: Text(t.exportRatingsHint),
+              value: _options.ratings,
+              onChanged: (v) =>
+                  setState(() => _options = _options.copyWith(ratings: v)),
+            ),
+            SwitchListTile(
+              key: const ValueKey('export-refs'),
+              title: Text(t.exportRefs),
+              subtitle: Text(t.exportRefsHint),
+              value: _options.sourceRefs,
+              onChanged: (v) =>
+                  setState(() => _options = _options.copyWith(sourceRefs: v)),
+            ),
+            ListTile(
+              leading: const Icon(Icons.block),
+              title: Text(t.exportNeverTitle),
+              subtitle: Text(t.exportNever),
+            ),
+            if (_options.notes)
+              Card(
+                margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                color: theme.colorScheme.secondaryContainer,
+                child: ListTile(
+                  leading: Icon(
+                    Icons.info_outline,
+                    color: theme.colorScheme.onSecondaryContainer,
+                  ),
+                  title: Text(
+                    t.exportQuoteWarning,
+                    style: TextStyle(
+                      color: theme.colorScheme.onSecondaryContainer,
+                    ),
+                  ),
+                ),
+              ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+              child: Semantics(
+                liveRegion: true,
+                child: Text(
+                  key: const ValueKey('export-summary'),
+                  preview == null
+                      ? ''
+                      : _options.isEmpty
+                      ? t.exportChooseSomething
+                      : preview.isEmpty
+                      ? t.exportNothing
+                      : t.exportSummary(preview.cardCount, preview.noteCount),
+                  style: theme.textTheme.titleSmall,
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  FilledButton.icon(
+                    key: const ValueKey('export-markdown'),
+                    icon: const Icon(Icons.description_outlined),
+                    label: Text(t.exportMarkdown),
+                    onPressed: canExport ? () => _export(json: false) : null,
+                  ),
+                  OutlinedButton.icon(
+                    key: const ValueKey('export-json'),
+                    icon: const Icon(Icons.data_object),
+                    label: Text(t.exportJson),
+                    onPressed: canExport ? () => _export(json: true) : null,
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );

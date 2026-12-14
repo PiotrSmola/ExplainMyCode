@@ -77,6 +77,8 @@ void main() {
       200,
       scrollable: find.byType(Scrollable).last,
     );
+    // Let the list settle where it scrolled to before tapping.
+    await tester.pumpAndSettle();
     expect(find.text('2 cards, 1 note'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('export-markdown')));

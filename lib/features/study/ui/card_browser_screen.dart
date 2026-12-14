@@ -2,6 +2,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/db/database.dart';
+import '../../../core/layout/list_detail_layout.dart';
+import '../../../core/layout/readable_width.dart';
 import '../../../core/providers.dart';
 import '../../../l10n/strings.dart';
 import '../application/providers.dart';
@@ -27,7 +29,9 @@ String cardKindLabel(Strings t, CardKind kind) => switch (kind) {
   CardKind.change => t.kindChange,
 };
 
-/// Cards of a project grouped by file, with search and filters.
+/// Cards of a project grouped by file, with search and filters. Windows with
+/// room for two panes preview the chosen card beside the list; narrower ones
+/// open the preview on its own screen.
 class CardBrowserScreen extends ConsumerStatefulWidget {
   const CardBrowserScreen({super.key, required this.repoId});
 
@@ -41,10 +45,38 @@ class _CardBrowserScreenState extends ConsumerState<CardBrowserScreen> {
   final _search = TextEditingController();
   var _filter = const CardFilter();
 
+  /// The preview beside the list: the cards that were listed when one was
+  /// chosen, as a preview on its own screen gets them, and its position.
+  ({List<String> ids, int index})? _preview;
+
   @override
   void dispose() {
     _search.dispose();
     super.dispose();
+  }
+
+  void _open(List<String> ids, int index) {
+    if (ListDetailLayout.splits(context)) {
+      setState(() => _preview = (ids: ids, index: index));
+      return;
+    }
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => CardPreviewScreen(ids: ids, index: index),
+      ),
+    );
+  }
+
+  Future<void> _restore(String cardId) async {
+    final t = Strings.of(context)!;
+    // The tile leaves the filtered list, so keep the messenger.
+    final messenger = ScaffoldMessenger.of(context);
+    await ref.read(cardRepositoryProvider).restore(cardId);
+    // The preview beside the list shows the card's state too.
+    if (mounted) ref.invalidate(loadedCardProvider(cardId));
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(t.cardRestored)));
   }
 
   void _clear() {
@@ -75,11 +107,17 @@ class _CardBrowserScreenState extends ConsumerState<CardBrowserScreen> {
       kindLabel: (k) => cardKindLabel(t, k),
     );
     final ids = shown.map((c) => c.cardId).toList();
+    final split = cards.isNotEmpty && ListDetailLayout.splits(context);
+    final preview = _preview;
+    final previewed = preview == null || !split
+        ? null
+        : preview.ids[preview.index];
     String? lastPath;
 
-    return Scaffold(
+    final list = Scaffold(
       appBar: AppBar(title: Text(t.allCards)),
-      body: SafeArea(
+      body: ReadableWidth(
+        maxWidth: ReadableWidth.list,
         child: all == null
             ? const Center(child: CircularProgressIndicator())
             : cards.isEmpty
@@ -217,12 +255,9 @@ class _CardBrowserScreenState extends ConsumerState<CardBrowserScreen> {
                           ),
                         _CardTile(
                           card: c,
-                          onTap: () => Navigator.of(context).push(
-                            MaterialPageRoute<void>(
-                              builder: (_) =>
-                                  CardPreviewScreen(ids: ids, index: i),
-                            ),
-                          ),
+                          selected: c.cardId == previewed,
+                          onTap: () => _open(ids, i),
+                          onRestore: () => _restore(c.cardId),
                         ),
                       ],
                     ],
@@ -232,21 +267,52 @@ class _CardBrowserScreenState extends ConsumerState<CardBrowserScreen> {
               ),
       ),
     );
+    return ListDetailLayout(
+      list: list,
+      detail: !split
+          ? null
+          : preview == null
+          ? DetailPlaceholder(
+              icon: Icons.style_outlined,
+              message: t.selectCardHint,
+            )
+          : CardPreviewScreen(
+              key: ValueKey(previewed),
+              ids: preview.ids,
+              index: preview.index,
+              onIndexChanged: (i) =>
+                  setState(() => _preview = (ids: preview.ids, index: i)),
+            ),
+    );
   }
 }
 
-class _CardTile extends ConsumerWidget {
-  const _CardTile({required this.card, required this.onTap});
+class _CardTile extends StatelessWidget {
+  const _CardTile({
+    required this.card,
+    required this.selected,
+    required this.onTap,
+    required this.onRestore,
+  });
 
   final StudyCard card;
+
+  /// Whether the preview beside the list shows this card.
+  final bool selected;
   final VoidCallback onTap;
+  final VoidCallback onRestore;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final t = Strings.of(context)!;
+    final scheme = Theme.of(context).colorScheme;
     final kind = CardKind.values.byName(card.kind);
     final flagged = card.status == 'flagged';
     return ListTile(
+      key: ValueKey('card-tile-${card.cardId}'),
+      selected: selected,
+      selectedColor: scheme.onSecondaryContainer,
+      selectedTileColor: scheme.secondaryContainer,
       leading: Icon(flagged ? Icons.outlined_flag : cardKindIcon(kind)),
       title: Text(
         flagged
@@ -263,14 +329,7 @@ class _CardTile extends ConsumerWidget {
               key: ValueKey('restore-${card.cardId}'),
               tooltip: t.restoreCard,
               icon: const Icon(Icons.restore),
-              onPressed: () async {
-                // The tile leaves the filtered list, so keep the messenger.
-                final messenger = ScaffoldMessenger.of(context);
-                await ref.read(cardRepositoryProvider).restore(card.cardId);
-                messenger
-                  ..hideCurrentSnackBar()
-                  ..showSnackBar(SnackBar(content: Text(t.cardRestored)));
-              },
+              onPressed: onRestore,
             )
           : null,
       onTap: onTap,
@@ -280,10 +339,19 @@ class _CardTile extends ConsumerWidget {
 
 /// Shows single cards without grading, for browsing.
 class CardPreviewScreen extends ConsumerStatefulWidget {
-  const CardPreviewScreen({super.key, required this.ids, required this.index});
+  const CardPreviewScreen({
+    super.key,
+    required this.ids,
+    required this.index,
+    this.onIndexChanged,
+  });
 
   final List<String> ids;
   final int index;
+
+  /// Set when the preview sits beside the card list: moving to another card
+  /// selects it there instead, and the list shows the new card.
+  final ValueChanged<int>? onIndexChanged;
 
   @override
   ConsumerState<CardPreviewScreen> createState() => _CardPreviewScreenState();
@@ -294,11 +362,17 @@ class _CardPreviewScreenState extends ConsumerState<CardPreviewScreen> {
   bool _revealed = false;
   int? _choice;
 
-  void _go(int delta) => setState(() {
-    _index += delta;
-    _revealed = false;
-    _choice = null;
-  });
+  void _go(int delta) {
+    if (widget.onIndexChanged case final select?) {
+      select(_index + delta);
+      return;
+    }
+    setState(() {
+      _index += delta;
+      _revealed = false;
+      _choice = null;
+    });
+  }
 
   Future<void> _setFlag(String cardId, bool flagged) async {
     final t = Strings.of(context)!;
@@ -308,8 +382,8 @@ class _CardPreviewScreenState extends ConsumerState<CardPreviewScreen> {
     } else {
       await cards.restore(cardId);
     }
-    ref.invalidate(loadedCardProvider(cardId));
     if (!mounted) return;
+    ref.invalidate(loadedCardProvider(cardId));
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
@@ -323,6 +397,8 @@ class _CardPreviewScreenState extends ConsumerState<CardPreviewScreen> {
     final loaded = ref.watch(loadedCardProvider(widget.ids[_index]));
     return Scaffold(
       appBar: AppBar(
+        // Beside the list there is no screen to go back from.
+        automaticallyImplyLeading: widget.onIndexChanged == null,
         title: Text('${_index + 1} / ${widget.ids.length}'),
         actions: [
           if (loaded case AsyncData(:final value?))
@@ -341,7 +417,7 @@ class _CardPreviewScreenState extends ConsumerState<CardPreviewScreen> {
                   ),
         ],
       ),
-      body: SafeArea(
+      body: ReadableWidth(
         child: switch (loaded) {
           AsyncData(:final value?) => ListView(
             padding: const EdgeInsets.all(16),
@@ -367,26 +443,31 @@ class _CardPreviewScreenState extends ConsumerState<CardPreviewScreen> {
         },
       ),
       bottomNavigationBar: BottomAppBar(
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Flexible(
-              child: TextButton.icon(
-                key: const ValueKey('previous-card'),
-                onPressed: _index > 0 ? () => _go(-1) : null,
-                icon: const Icon(Icons.chevron_left),
-                label: Text(t.previous, overflow: TextOverflow.ellipsis),
+        child: ReadableWidth(
+          safeArea: false,
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Flexible(
+                child: TextButton.icon(
+                  key: const ValueKey('previous-card'),
+                  onPressed: _index > 0 ? () => _go(-1) : null,
+                  icon: const Icon(Icons.chevron_left),
+                  label: Text(t.previous, overflow: TextOverflow.ellipsis),
+                ),
               ),
-            ),
-            Flexible(
-              child: TextButton.icon(
-                key: const ValueKey('next-card'),
-                onPressed: _index < widget.ids.length - 1 ? () => _go(1) : null,
-                icon: const Icon(Icons.chevron_right),
-                label: Text(t.next, overflow: TextOverflow.ellipsis),
+              Flexible(
+                child: TextButton.icon(
+                  key: const ValueKey('next-card'),
+                  onPressed: _index < widget.ids.length - 1
+                      ? () => _go(1)
+                      : null,
+                  icon: const Icon(Icons.chevron_right),
+                  label: Text(t.next, overflow: TextOverflow.ellipsis),
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

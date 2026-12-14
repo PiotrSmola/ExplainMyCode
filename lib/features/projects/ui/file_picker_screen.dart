@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/cancel.dart';
 import '../../../core/format.dart';
+import '../../../core/layout/readable_width.dart';
 import '../../../l10n/strings.dart';
 import '../../source/domain/file_filter.dart';
 import '../../source/domain/language.dart';
@@ -221,7 +222,7 @@ class _FilePickerScreenState extends ConsumerState<FilePickerScreen> {
                   ),
                 ),
         ),
-        body: SafeArea(child: body),
+        body: ReadableWidth(maxWidth: ReadableWidth.list, child: body),
         bottomNavigationBar: browser == null
             ? null
             : _DownloadBar(
@@ -385,8 +386,8 @@ class _DownloadBar extends StatelessWidget {
     final limit = rateLimit;
     return Material(
       elevation: 3,
-      child: SafeArea(
-        top: false,
+      child: ReadableWidth(
+        maxWidth: ReadableWidth.list,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
           child: Row(

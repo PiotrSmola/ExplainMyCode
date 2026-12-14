@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../app/theme.dart';
 import '../../../core/db/database.dart';
 import '../../../core/format.dart';
+import '../../../core/layout/readable_width.dart';
 import '../../../l10n/strings.dart';
 import '../../projects/ui/messages.dart';
 import '../../settings/settings.dart';
@@ -125,7 +126,7 @@ class _ChangesScreenState extends ConsumerState<ChangesScreen> {
     final snapshots = ref.watch(snapshotsProvider(widget.repoId));
     return Scaffold(
       appBar: AppBar(title: Text(t.compareVersions)),
-      body: SafeArea(
+      body: ReadableWidth(
         child: switch (snapshots) {
           AsyncData(:final value) when value.length < 2 => Padding(
             padding: const EdgeInsets.all(24),
@@ -260,7 +261,8 @@ class FileDiffScreen extends ConsumerWidget {
     final hunks = diff.hunks();
     return Scaffold(
       appBar: AppBar(title: Text(path.split('/').last)),
-      body: SafeArea(
+      body: ReadableWidth(
+        maxWidth: ReadableWidth.code,
         child: ListView.builder(
           padding: const EdgeInsets.all(12),
           itemCount: hunks.length + 1,

@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/format.dart';
+import '../../../core/layout/readable_width.dart';
 import '../../../l10n/strings.dart';
 import '../../projects/ui/project_screen.dart';
 import '../../source/domain/language.dart';
@@ -33,7 +34,8 @@ class _FolderMapScreenState extends ConsumerState<FolderMapScreen> {
       },
       child: Scaffold(
         appBar: AppBar(title: Text(t.folderMap)),
-        body: SafeArea(
+        body: ReadableWidth(
+          maxWidth: ReadableWidth.list,
           child: switch (tree) {
             AsyncData(value: final tree?) => _content(context, t, tree),
             AsyncData() ||

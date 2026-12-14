@@ -16,6 +16,10 @@ ThemeData buildTheme(Brightness brightness) {
       border: OutlineInputBorder(),
     ),
     cardTheme: const CardThemeData(margin: EdgeInsets.zero),
+    // Material 3 width limit, so that dialogs on tablets stay readable.
+    dialogTheme: const DialogThemeData(
+      constraints: BoxConstraints(minWidth: 280, maxWidth: 560),
+    ),
   );
 }
 

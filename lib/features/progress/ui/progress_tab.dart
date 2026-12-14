@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/layout/readable_width.dart';
 import '../../../core/providers.dart';
 import '../../../l10n/strings.dart';
 import '../../settings/settings_screen.dart';
@@ -45,60 +46,53 @@ class ProgressTab extends ConsumerWidget {
         title: Text(t.progressTitle),
         actions: const [SettingsButton()],
       ),
-      body: SafeArea(
+      body: ReadableWidth(
         child: stats == null
             ? const Center(child: CircularProgressIndicator())
-            : Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 640),
-                  child: ListView(
-                    padding: const EdgeInsets.all(16),
+            : ListView(
+                padding: const EdgeInsets.all(16),
+                children: [
+                  Row(
                     children: [
-                      Row(
-                        children: [
-                          tile(t.statReviewsToday, stats.reviewsToday),
-                          const SizedBox(width: 8),
-                          tile(t.statTotalReviews, stats.totalReviews),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      Row(
-                        children: [
-                          tile(t.statNew, stats.fresh),
-                          const SizedBox(width: 8),
-                          tile(t.statLearning, stats.learning),
-                          const SizedBox(width: 8),
-                          tile(t.statFlagged, stats.flagged),
-                        ],
-                      ),
-                      const SizedBox(height: 16),
-                      ListTile(
-                        leading: const Icon(
-                          Icons.local_fire_department_outlined,
-                        ),
-                        title: Text(t.streakDays(stats.streakDays)),
-                      ),
-                      if (stats.totalReviews == 0)
-                        Padding(
-                          padding: const EdgeInsets.all(16),
-                          child: Text(t.noReviewsYet),
-                        ),
-                      const SizedBox(height: 8),
-                      Text(t.forecastTitle, style: theme.textTheme.titleMedium),
-                      const SizedBox(height: 12),
-                      for (var i = 0; i < stats.forecast.length; i++)
-                        _ForecastRow(
-                          label: i == 0
-                              ? t.today
-                              : DateFormat.E(locale).add_d().format(
-                                  DateTime(now.year, now.month, now.day + i),
-                                ),
-                          value: stats.forecast[i],
-                          max: stats.forecast.fold(1, math.max),
-                        ),
+                      tile(t.statReviewsToday, stats.reviewsToday),
+                      const SizedBox(width: 8),
+                      tile(t.statTotalReviews, stats.totalReviews),
                     ],
                   ),
-                ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      tile(t.statNew, stats.fresh),
+                      const SizedBox(width: 8),
+                      tile(t.statLearning, stats.learning),
+                      const SizedBox(width: 8),
+                      tile(t.statFlagged, stats.flagged),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  ListTile(
+                    leading: const Icon(Icons.local_fire_department_outlined),
+                    title: Text(t.streakDays(stats.streakDays)),
+                  ),
+                  if (stats.totalReviews == 0)
+                    Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Text(t.noReviewsYet),
+                    ),
+                  const SizedBox(height: 8),
+                  Text(t.forecastTitle, style: theme.textTheme.titleMedium),
+                  const SizedBox(height: 12),
+                  for (var i = 0; i < stats.forecast.length; i++)
+                    _ForecastRow(
+                      label: i == 0
+                          ? t.today
+                          : DateFormat.E(locale).add_d().format(
+                              DateTime(now.year, now.month, now.day + i),
+                            ),
+                      value: stats.forecast[i],
+                      max: stats.forecast.fold(1, math.max),
+                    ),
+                ],
               ),
       ),
     );

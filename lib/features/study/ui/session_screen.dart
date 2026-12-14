@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/layout/readable_width.dart';
 import '../../../core/providers.dart';
 import '../../../l10n/strings.dart';
 import '../../settings/settings.dart';
@@ -156,36 +157,33 @@ class _SessionStepState extends ConsumerState<_SessionStep> {
           ),
         ],
       ),
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 760),
-            child: switch (loaded) {
-              AsyncData(value: final card?) => ListView(
-                padding: const EdgeInsets.all(16),
-                children: [
-                  CardView(
-                    card: card,
-                    revealed: _revealed,
-                    choice: _choice,
-                    onChoice: (c) => setState(() => _choice = c),
-                  ),
-                  if (_session.isInterview) ...[
-                    const SizedBox(height: 16),
-                    RecorderPanel(cardId: cardId, sessionId: _session.id),
-                  ],
-                ],
+      body: ReadableWidth(
+        child: switch (loaded) {
+          AsyncData(value: final card?) => ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              CardView(
+                card: card,
+                revealed: _revealed,
+                choice: _choice,
+                onChoice: (c) => setState(() => _choice = c),
               ),
-              AsyncData() || AsyncError() => Padding(
-                padding: const EdgeInsets.all(24),
-                child: Center(child: Text(t.cardUnavailable)),
-              ),
-              _ => const Center(child: CircularProgressIndicator()),
-            },
+              if (_session.isInterview) ...[
+                const SizedBox(height: 16),
+                RecorderPanel(cardId: cardId, sessionId: _session.id),
+              ],
+            ],
           ),
-        ),
+          AsyncData() || AsyncError() => Padding(
+            padding: const EdgeInsets.all(24),
+            child: Center(child: Text(t.cardUnavailable)),
+          ),
+          _ => const Center(child: CircularProgressIndicator()),
+        },
       ),
-      bottomNavigationBar: SafeArea(
+      // Outside the scrolling card, so revealing and grading stay in reach
+      // on short windows such as a phone in landscape.
+      bottomNavigationBar: ReadableWidth(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
           child: _revealed
@@ -363,7 +361,7 @@ class _SummaryView extends ConsumerWidget {
     final summary = ref.watch(_summaryProvider(session.id));
     return Scaffold(
       appBar: AppBar(title: Text(t.sessionDone)),
-      body: SafeArea(
+      body: ReadableWidth(
         child: switch (summary) {
           AsyncData(:final value) => ListView(
             padding: const EdgeInsets.all(24),
