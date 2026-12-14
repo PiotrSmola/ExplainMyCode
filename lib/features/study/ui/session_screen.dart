@@ -652,9 +652,10 @@ class _SummaryView extends ConsumerWidget {
               else if (value.nextDueUtc != null)
                 Text(
                   t.nextReviewAt(
-                    DateFormat.yMMMd(
+                    _reviewDate(
+                      value.nextDueUtc!.toLocal(),
                       Localizations.localeOf(context).toLanguageTag(),
-                    ).add_Hm().format(value.nextDueUtc!.toLocal()),
+                    ),
                   ),
                   textAlign: TextAlign.center,
                 ),
@@ -686,6 +687,14 @@ class _SummaryView extends ConsumerWidget {
       ),
     );
   }
+}
+
+/// Reviews counted in days start at midnight, so their time is left out;
+/// a card rated "again" comes back at a time of day.
+String _reviewDate(DateTime local, String locale) {
+  final date = DateFormat.yMMMd(locale);
+  if (local.hour == 0 && local.minute == 0) return date.format(local);
+  return date.add_Hm().format(local);
 }
 
 final _summaryProvider = FutureProvider.autoDispose
