@@ -284,6 +284,23 @@ class LibraryRepository {
     );
   });
 
+  /// Deletes stored versions of a project with their file lists, except the
+  /// active version and [keep]. Downloaded text stays: versions share it,
+  /// and the offline data limit trims it.
+  Future<void> pruneVersions(
+    int repoId, {
+    Set<String> keep = const {},
+  }) => db.transaction(() async {
+    final active = (await repository(repoId))?.activeCommit;
+    final kept = {...keep, if (active != null) active};
+    await (db.delete(
+      db.entries,
+    )..where((e) => e.repoId.equals(repoId) & e.commitSha.isNotIn(kept))).go();
+    await (db.delete(
+      db.snapshots,
+    )..where((s) => s.repoId.equals(repoId) & s.commitSha.isNotIn(kept))).go();
+  });
+
   Stream<List<StudyFileView>> watchStudyFiles(int repoId) {
     return db
         .customSelect(

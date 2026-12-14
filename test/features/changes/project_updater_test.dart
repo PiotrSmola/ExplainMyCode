@@ -256,6 +256,66 @@ void main() {
     expect(await cardsOf('app.py'), hasLength(before.length));
   });
 
+  group('stored versions', () {
+    void commit(String sha, String appText) {
+      source
+        ..files = {'app.py': appText, 'README.md': markdownSample}
+        ..headSha = sha * 40
+        ..treeSha = 't$sha'.padRight(40, '0');
+    }
+
+    Future<List<String>> stored() async => [
+      for (final s in await library.snapshots(42)) s.commitSha[0],
+    ];
+
+    test('an update keeps only the version it came from', () async {
+      clock.advance(const Duration(minutes: 1));
+      commit('b', '$pythonSample\n# b\n');
+      expect((await updater.update(42)).state, UpdateState.updated);
+      expect(await stored(), ['b', 'a']);
+
+      clock.advance(const Duration(minutes: 1));
+      commit('c', '$pythonSample\n# c\n');
+      final r = await updater.update(42);
+      expect(r.state, UpdateState.updated);
+      expect(await stored(), ['c', 'b']);
+      expect(await library.entries(42, 'a' * 40), isEmpty);
+      expect(await library.entries(42, 'b' * 40), isNotEmpty);
+    });
+
+    test('failed attempts do not pile up', () async {
+      source.blobError = const RepoSourceException(RepoErrorKind.rateLimited);
+      for (final sha in ['b', 'c', 'd']) {
+        clock.advance(const Duration(minutes: 1));
+        commit(sha, '$pythonSample\n# $sha\n');
+        expect((await updater.update(42)).state, UpdateState.partial);
+        expect(await stored(), [sha, 'a']);
+      }
+      expect(await library.entries(42, 'b' * 40), isEmpty);
+      expect(await library.entries(42, 'c' * 40), isEmpty);
+
+      source.blobError = null;
+      clock.advance(const Duration(minutes: 1));
+      expect((await updater.update(42)).state, UpdateState.updated);
+      expect(await stored(), ['d', 'a']);
+    });
+
+    test('a failed attempt keeps the versions studied before', () async {
+      clock.advance(const Duration(minutes: 1));
+      commit('b', '$pythonSample\n# b\n');
+      expect((await updater.update(42)).state, UpdateState.updated);
+
+      source.blobError = const RepoSourceException(RepoErrorKind.network);
+      for (final sha in ['c', 'd']) {
+        clock.advance(const Duration(minutes: 1));
+        commit(sha, '$pythonSample\n# $sha\n');
+        expect((await updater.update(42)).state, UpdateState.partial);
+        expect(await stored(), [sha, 'b', 'a']);
+      }
+      expect((await library.repository(42))!.activeCommit, 'b' * 40);
+    });
+  });
+
   group('an unfinished session', () {
     late SessionRepository sessions;
 

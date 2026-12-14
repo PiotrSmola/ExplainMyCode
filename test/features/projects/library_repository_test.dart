@@ -274,6 +274,33 @@ void main() {
     );
   });
 
+  test('pruning keeps the active version and the ones asked for', () async {
+    for (final (sha, blob) in [('c1', 'b1'), ('c2', 'b2'), ('c3', 'b3')]) {
+      await library.saveSnapshot(
+        metadata: sampleMetadata,
+        head: RepoHead(commitSha: sha, treeSha: 't$sha'),
+        entries: [entry('a.py', blob)],
+        complete: true,
+      );
+      await library.saveSources(42, [DownloadedSource('a.py', blob, sha)]);
+      clock.advance(const Duration(minutes: 1));
+    }
+    await library.activate(42, 'c2');
+
+    await library.pruneVersions(42, keep: {'c3'});
+
+    expect(
+      (await library.snapshots(42)).map((s) => s.commitSha),
+      unorderedEquals(['c2', 'c3']),
+    );
+    expect(await library.entries(42, 'c1'), isEmpty);
+    expect(await library.entries(42, 'c2'), hasLength(1));
+    expect(await library.sourceText(42, 'b1'), 'c1', reason: 'text stays');
+
+    await library.pruneVersions(42);
+    expect((await library.snapshots(42)).single.commitSha, 'c2');
+  });
+
   test('preferences round trip', () async {
     await library.setPreference('theme', 'dark');
     expect(await library.preference('theme'), 'dark');

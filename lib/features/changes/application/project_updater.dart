@@ -184,6 +184,19 @@ class ProjectUpdater {
     // Only failures that may pass keep the previous version active.
     final missing = toDownload.length - ok.length - lost.length;
     if (missing > 0) {
+      // Versions stored after the active one are earlier attempts that never
+      // became active: only the newest one is kept.
+      final versions = await _library.snapshots(repoId);
+      final active = versions.where((s) => s.commitSha == from).firstOrNull;
+      await _library.pruneVersions(
+        repoId,
+        keep: {
+          head.commitSha,
+          if (active != null)
+            for (final s in versions)
+              if (!s.fetchedAtUtc.isAfter(active.fetchedAtUtc)) s.commitSha,
+        },
+      );
       return UpdateResult(
         UpdateState.partial,
         fromCommit: from,
@@ -202,6 +215,8 @@ class ProjectUpdater {
         : await _cards.addChangeCards(repoId, from, head.commitSha);
     // A session started before the update must not show archived cards.
     await _sessions.dropUnstudyableCards();
+    // The previous version stays for "Show changes"; older ones go.
+    await _library.pruneVersions(repoId, keep: {if (from != null) from});
     return UpdateResult(
       UpdateState.updated,
       fromCommit: from,
