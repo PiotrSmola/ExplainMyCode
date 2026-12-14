@@ -256,6 +256,8 @@
   "answerOutLoud": "Odpowiedz na głos jak na rozmowie, potem odsłoń i porównaj. Nagrywanie jest opcjonalne.",
   "recordAnswer": "Nagraj odpowiedź",
   "stopRecording": "Zatrzymaj",
+  "recordingNow": "Nagrywanie",
+  "recordingSaved": "Nagranie zapisane.",
   "playRecording": "Odtwórz",
   "stopPlayback": "Zatrzymaj odtwarzanie",
   "recordingNumber": "Nagranie {number}",

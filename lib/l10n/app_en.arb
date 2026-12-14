@@ -614,6 +614,8 @@
   "answerOutLoud": "Answer out loud as in an interview, then reveal and compare. Recording is optional.",
   "recordAnswer": "Record answer",
   "stopRecording": "Stop",
+  "recordingNow": "Recording",
+  "recordingSaved": "Recording saved.",
   "playRecording": "Play",
   "stopPlayback": "Stop playback",
   "recordingNumber": "Recording {number}",

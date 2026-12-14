@@ -1,10 +1,12 @@
 import 'dart:io';
 
+import 'package:explain_my_code/core/audio.dart';
 import 'package:explain_my_code/core/db/database.dart';
 import 'package:explain_my_code/features/interview/application/providers.dart';
 import 'package:explain_my_code/features/interview/data/recording_store.dart';
 import 'package:explain_my_code/features/projects/data/repo_source.dart';
 import 'package:explain_my_code/features/study/data/session_repository.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -78,6 +80,62 @@ void main() {
     expect(saved.single.cardId, cardId);
     expect(File(path).existsSync(), isTrue);
   }
+
+  /// Labels of the live regions on screen, which a screen reader announces
+  /// whenever they appear or change.
+  Map<int, String> liveRegions(WidgetTester tester) {
+    final found = <int, String>{};
+    void visit(SemanticsNode node) {
+      final data = node.getSemanticsData();
+      if (data.flagsCollection.isLiveRegion) found[node.id] = data.label;
+      node.visitChildren((child) {
+        visit(child);
+        return true;
+      });
+    }
+
+    visit(
+      tester
+          .binding
+          .renderViews
+          .first
+          .owner!
+          .semanticsOwner!
+          .rootSemanticsNode!,
+    );
+    return found;
+  }
+
+  testWidgets('only the start and the end of a take are announced', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    final db = memoryDatabase();
+    final audio = await openInterview(tester, db);
+    await record(tester, audio);
+    final recording = liveRegions(tester);
+    expect(recording.values, ['Recording']);
+    expect(find.text('0:03 / 1:30'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 2));
+    expect(find.text('0:05 / 1:30'), findsOneWidget);
+    expect(liveRegions(tester), recording, reason: 'the clock is not read');
+    await tester.tap(find.byKey(const ValueKey('stop-recording')));
+    await tester.pumpAndSettle();
+    expect(liveRegions(tester).values, ['Recording saved.']);
+    expect(find.text('Recording saved.'), findsOneWidget);
+
+    // The limit is announced too.
+    await record(tester, audio);
+    expect(liveRegions(tester).values, ['Recording']);
+    File(audio.recordingPath!).writeAsBytesSync([1, 2, 3]);
+    audio.emit(const RecordingLimitReached(maxRecording));
+    await tester.pumpAndSettle();
+    expect(liveRegions(tester).values, [
+      'Recording stopped at the 90 second limit and was saved.',
+    ]);
+    semantics.dispose();
+    await tearDownApp(tester, db);
+  });
 
   for (final outcome in ['grade-good', 'grade-again', 'skip']) {
     testWidgets('$outcome while recording keeps the answer', (tester) async {

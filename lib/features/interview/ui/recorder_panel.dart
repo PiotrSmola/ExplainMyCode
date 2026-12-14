@@ -27,7 +27,8 @@ class RecorderPanel extends ConsumerWidget {
     final recordings =
         ref.watch(cardRecordingsProvider(slot.cardId)).value ?? const [];
     final message = switch (state.notice) {
-      null || RecorderNotice.saved => null,
+      null => null,
+      RecorderNotice.saved => t.recordingSaved,
       RecorderNotice.tooShort => t.recordingEmpty,
       RecorderNotice.limit => t.recordingLimit(maxRecording.inSeconds),
       RecorderNotice.permission => t.micPermissionDenied,
@@ -46,14 +47,22 @@ class RecorderPanel extends ConsumerWidget {
             if (state.mode == RecorderMode.recording)
               Row(
                 children: [
-                  Icon(
-                    Icons.fiber_manual_record,
-                    color: theme.colorScheme.error,
+                  // Announced once when the recording starts. The clock next
+                  // to it is not a live region, so it is not read out every
+                  // second.
+                  Semantics(
+                    container: true,
+                    liveRegion: true,
+                    label: t.recordingNow,
+                    child: Icon(
+                      Icons.fiber_manual_record,
+                      color: theme.colorScheme.error,
+                    ),
                   ),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Semantics(
-                      liveRegion: true,
+                      container: true,
                       child: Text(
                         '${formatClock(state.elapsed)} / '
                         '${formatClock(maxRecording)}',
@@ -83,10 +92,17 @@ class RecorderPanel extends ConsumerWidget {
               ),
             if (message != null) ...[
               const SizedBox(height: 8),
-              Text(
-                message,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.error,
+              // How the recording ended, announced when it changes.
+              Semantics(
+                container: true,
+                liveRegion: true,
+                child: Text(
+                  message,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: state.notice == RecorderNotice.saved
+                        ? theme.colorScheme.onSurfaceVariant
+                        : theme.colorScheme.error,
+                  ),
                 ),
               ),
             ],
