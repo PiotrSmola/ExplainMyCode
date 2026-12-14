@@ -1,0 +1,51 @@
+# Checks formatting, code generation, analysis and tests, then builds a release APK, for every pull request
+# and every push to main.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.1'
+          channel: stable
+          cache: true
+
+      - name: Format, analyze and test
+        run: bash tool/check.sh
+
+      - name: Build release APK
+        run: flutter build apk --release --no-pub
+
+      # Signed with the debug key: for trying a pull request, not for release.
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: explain-my-code-apk-debug-key
+          path: build/app/outputs/flutter-apk/app-release.apk
+          retention-days: 14
