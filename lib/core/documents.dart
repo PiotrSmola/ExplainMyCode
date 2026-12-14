@@ -9,6 +9,10 @@ abstract interface class DocumentSaver {
     required String mimeType,
     required String text,
   });
+
+  /// How a save ended that Android finished after the app had been closed
+  /// while the file picker was open, or null. Answers once.
+  Future<SaveResult?> takeInterrupted();
 }
 
 /// Uses the Android system file picker (Storage Access Framework), so the
@@ -35,6 +39,24 @@ class ChannelDocumentSaver implements DocumentSaver {
       return SaveResult.failed;
     } on MissingPluginException {
       return SaveResult.failed;
+    }
+  }
+
+  @override
+  Future<SaveResult?> takeInterrupted() async {
+    try {
+      final outcome = await _channel.invokeMethod<String>(
+        'takeInterruptedSave',
+      );
+      return switch (outcome) {
+        'saved' => SaveResult.saved,
+        'failed' => SaveResult.failed,
+        _ => null,
+      };
+    } on PlatformException {
+      return null;
+    } on MissingPluginException {
+      return null;
     }
   }
 }
