@@ -101,7 +101,13 @@ jobs:
           if [ -s "$keystore" ]; then
             export APP_KEYSTORE="$keystore"
           fi
-          flutter build apk --release --no-pub
+          # Gradle downloads plugins first; a busy repository (HTTP 429) should not stop a release.
+          for attempt in 1 2 3; do
+            flutter build apk --release --no-pub && break
+            if [ "$attempt" -eq 3 ]; then exit 1; fi
+            echo "::warning::Build attempt $attempt failed; trying again in a minute."
+            sleep 60
+          done
           if [ -s "$keystore" ]; then
             keytool -exportcert -alias "${APP_KEY_ALIAS:-beta}" -keystore "$keystore" \
               -storepass:env APP_KEY_PASSWORD | sha256sum | cut -d' ' -f1 > "$RUNNER_TEMP/expected-certificate"
