@@ -100,6 +100,76 @@ void main() {
     expect(await sessions.watchActive().first, isNull);
   });
 
+  test('answering keeps cards archived or flagged after the start', () async {
+    await installSampleProject(LibraryRepository(db, clock: clock), cards);
+    final id = (await sessions.start(size: 3))!;
+    final queue = (await sessions.session(id))!.queue;
+    // An update archives the first card and the second one is flagged in
+    // the card browser; then the session is resumed.
+    await cards.setStatus(queue[0], 'archived');
+    await cards.setStatus(queue[1], 'flagged');
+    final before = (await cards.card(queue[1]))!;
+
+    expect(await sessions.answer(id, 0, Outcome.again), isTrue);
+    expect(await sessions.answer(id, 1, Outcome.good), isTrue);
+
+    final archived = (await cards.card(queue[0]))!;
+    expect(archived.status, 'archived');
+    expect(archived.reps, 0);
+    final flagged = (await cards.card(queue[1]))!;
+    expect(flagged.status, 'flagged');
+    expect(flagged.reps, before.reps);
+    expect(flagged.dueUtc, before.dueUtc);
+    expect(
+      (await sessions.session(id))!.queue,
+      queue,
+      reason: 'a card that is not studied any more does not come back',
+    );
+    final candidates = (await sessions.candidates()).map((c) => c.cardId);
+    expect(candidates, isNot(contains(queue[0])));
+    expect(candidates, isNot(contains(queue[1])));
+    final summary = await sessions.summary(id);
+    expect(summary.counts[Outcome.again], 1);
+    expect(summary.counts[Outcome.good], 1);
+  });
+
+  test('cards that cannot be studied leave an unfinished session', () async {
+    await installSampleProject(LibraryRepository(db, clock: clock), cards);
+    final id = (await sessions.start(size: 3))!;
+    final queue = (await sessions.session(id))!.queue;
+    expect(await sessions.answer(id, 0, Outcome.good), isTrue);
+    await cards.setStatus(queue[0], 'archived');
+    await cards.setStatus(queue[2], 'flagged');
+
+    await sessions.dropUnstudyableCards();
+    var session = (await sessions.session(id))!;
+    expect(session.queue, [queue[0], queue[1]], reason: 'answers stay');
+    expect(session.index, 1);
+    expect(session.row.status, 'active');
+
+    await cards.setStatus(queue[1], 'archived');
+    await sessions.dropUnstudyableCards();
+    session = (await sessions.session(id))!;
+    expect(session.row.status, 'abandoned');
+    expect(session.row.finishedAtUtc, isNotNull);
+    expect(await sessions.watchActive().first, isNull);
+  });
+
+  test('session time leaves out long breaks', () async {
+    await installSampleProject(LibraryRepository(db, clock: clock), cards);
+    final id = (await sessions.start(size: 3))!;
+    clock.advance(const Duration(minutes: 1));
+    expect(await sessions.answer(id, 0, Outcome.good), isTrue);
+    // The app was closed overnight before the session was resumed.
+    clock.advance(const Duration(hours: 14));
+    expect(await sessions.answer(id, 1, Outcome.good), isTrue);
+    clock.advance(const Duration(minutes: 2));
+    expect(await sessions.answer(id, 2, Outcome.hard), isTrue);
+
+    final summary = await sessions.summary(id);
+    expect(summary.duration, const Duration(minutes: 8));
+  });
+
   test('notes are saved, updated and removed when emptied', () async {
     await sessions.saveNote('card1', '  My words  ');
     expect((await sessions.note('card1'))!.body, 'My words');
