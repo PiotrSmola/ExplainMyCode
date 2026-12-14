@@ -108,33 +108,12 @@ class IoHttpTransport implements HttpTransport {
     request.persistentConnection = true;
     headers.forEach(request.headers.set);
     final response = await request.close();
-    attempt.check();
-    final declared = response.contentLength;
-    if (declared > maxBytes &&
-        response.compressionState !=
-            HttpClientResponseCompressionState.decompressed) {
-      request.abort();
-      throw const TransportException(TransportFailure.tooLarge);
-    }
-    final builder = BytesBuilder(copy: false);
-    await for (final chunk in response) {
-      attempt.check();
-      if (builder.length + chunk.length > maxBytes) {
-        request.abort();
-        throw const TransportException(TransportFailure.tooLarge);
-      }
-      builder.add(chunk);
-    }
-    attempt.check();
+    final body = await attempt.read(response, maxBytes);
     final lowerHeaders = <String, String>{};
     response.headers.forEach((name, values) {
       lowerHeaders[name.toLowerCase()] = values.join(', ');
     });
-    return TransportResponse(
-      response.statusCode,
-      lowerHeaders,
-      builder.takeBytes(),
-    );
+    return TransportResponse(response.statusCode, lowerHeaders, body);
   }
 
   @override
@@ -172,5 +151,47 @@ class _Attempt {
     if (reason == null) return;
     _request?.abort(TransportException(reason));
     throw TransportException(reason);
+  }
+
+  /// Reads the body of [response], at most [maxBytes].
+  ///
+  /// Once the response has arrived, aborting the request no longer closes
+  /// the connection; only cancelling the body subscription does. So the body
+  /// is listened to at once, and a stop cancels the read without waiting for
+  /// the next chunk, also when the body stalls.
+  Future<Uint8List> read(HttpClientResponse response, int maxBytes) async {
+    final builder = BytesBuilder(copy: false);
+    final done = Completer<void>();
+    void fail(Object error, [StackTrace? stack]) {
+      if (!done.isCompleted) done.completeError(error, stack);
+    }
+
+    final body = response.listen(
+      (chunk) {
+        if (builder.length + chunk.length > maxBytes) {
+          fail(const TransportException(TransportFailure.tooLarge));
+        } else {
+          builder.add(chunk);
+        }
+      },
+      onError: fail,
+      onDone: () {
+        if (!done.isCompleted) done.complete();
+      },
+      cancelOnError: true,
+    );
+    try {
+      check();
+      if (response.contentLength > maxBytes &&
+          response.compressionState !=
+              HttpClientResponseCompressionState.decompressed) {
+        throw const TransportException(TransportFailure.tooLarge);
+      }
+      await Future.any([done.future, stopped]);
+      return builder.takeBytes();
+    } finally {
+      // Closes the connection unless the whole body was read.
+      unawaited(body.cancel());
+    }
   }
 }

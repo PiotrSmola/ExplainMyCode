@@ -20,19 +20,26 @@ class DownloadOutcome {
 
   final List<DownloadedFile> files;
 
-  /// Set when a rate limit or a lost connection stopped the remaining files.
+  /// Set when a rate limit or a lost connection stopped the remaining files,
+  /// or a missing file when [downloadFiles] was asked to stop for it.
   final RepoSourceException? stoppedBy;
 }
 
 /// Downloads the chosen blobs one after another, so that a failure or a rate
 /// limit stops early instead of firing all requests at once. Files finished
 /// before the stop are kept.
+///
+/// With [stopWhenNotFound] a blob that is not found stops the remaining
+/// files too: when the tree was listed moments before, the repository has
+/// most likely become private or been deleted, and every further request
+/// would fail the same way.
 Future<DownloadOutcome> downloadFiles(
   RepoSource source,
   RepoRef repo,
   List<FileInfo> files, {
   CancelToken? cancel,
   void Function(int done, int total)? onProgress,
+  bool stopWhenNotFound = false,
 }) async {
   final results = <DownloadedFile>[];
   for (final file in files) {
@@ -52,7 +59,8 @@ Future<DownloadOutcome> downloadFiles(
       }
       if (error.kind == RepoErrorKind.rateLimited ||
           error.kind == RepoErrorKind.network ||
-          error.kind == RepoErrorKind.timeout) {
+          error.kind == RepoErrorKind.timeout ||
+          (stopWhenNotFound && error.kind == RepoErrorKind.notFound)) {
         onProgress?.call(results.length, files.length);
         return DownloadOutcome(results, stoppedBy: error);
       }

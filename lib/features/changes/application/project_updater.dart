@@ -54,7 +54,8 @@ class UpdateResult {
   final int unstudyableFiles;
 
   /// Changed files whose new text could not be downloaded this time, for
-  /// example because of the rate limit or the network.
+  /// example because of the rate limit, the network, or a repository that
+  /// was made private or deleted during the update.
   final int missingFiles;
   final int changeCards;
   final RepoSourceException? stoppedBy;
@@ -162,6 +163,7 @@ class ProjectUpdater {
       ref,
       toDownload,
       cancel: cancel,
+      stopWhenNotFound: true,
     );
     if (cancel?.isCancelled ?? false) throw const CancelledException();
 
@@ -229,14 +231,14 @@ class ProjectUpdater {
   }
 
   /// Download results that another attempt will not change: the content is
-  /// not text, or the server says the blob is too large or does not exist.
+  /// not text, or the server says the blob is too large. A blob that is not
+  /// found is not one of them: the tree listed it moments before, so the
+  /// repository was most likely made private or deleted, and its files must
+  /// not be set aside for that.
   static bool _cannotBeStudied(DownloadedFile f) =>
       f.problem != null ||
       switch (f.error) {
-        RepoSourceException(
-          kind: RepoErrorKind.tooLarge || RepoErrorKind.notFound,
-        ) =>
-          true,
+        RepoSourceException(kind: RepoErrorKind.tooLarge) => true,
         _ => false,
       };
 }

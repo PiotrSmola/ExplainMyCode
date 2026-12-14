@@ -13,3 +13,14 @@ void reportErrorTypesOnly({void Function(String message)? log}) {
     return true;
   };
 }
+
+/// Reports an error that the app handled and went on after, also by type
+/// only, in every build: a FileSystemException names the file. [what] names
+/// the step that failed in fixed words, never with stored data.
+void reportHandledError(
+  String what,
+  Object error, {
+  void Function(String message)? log,
+}) {
+  (log ?? debugPrint)('$what failed: ${error.runtimeType}');
+}

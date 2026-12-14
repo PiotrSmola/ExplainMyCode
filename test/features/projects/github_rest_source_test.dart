@@ -83,6 +83,22 @@ class SlowTransport implements HttpTransport {
   void close() {}
 }
 
+/// A token that counts the callbacks waiting on it: listeners added with
+/// `onCancel` until they are taken back, and callbacks on `whenCancelled`,
+/// which cannot be taken back and stay until the token is cancelled.
+class CountedToken extends CancelToken {
+  var _whenCancelledCallbacks = 0;
+
+  @override
+  Future<void> get whenCancelled {
+    _whenCancelledCallbacks++;
+    return super.whenCancelled;
+  }
+
+  int get waiting =>
+      listenerCount + (isCancelled ? 0 : _whenCancelledCallbacks);
+}
+
 const repo = RepoRef('octo-org', 'sample.app');
 const base = 'https://api.github.com/repos/octo-org/sample.app';
 const commitSha = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
@@ -216,6 +232,49 @@ void main() {
       slow.release.complete();
       expect((await c).name, 'sample.app');
       expect(slow.calls, 2);
+    });
+
+    test('lets go of the callers\' tokens once it is answered', () async {
+      final slow = SlowTransport();
+      final shared = GitHubRestSource(slow);
+      // Tokens that outlive the request, like one for a whole screen.
+      final first = CountedToken();
+      final second = CountedToken();
+      final a = shared.metadata(repo, cancel: first);
+      final b = shared.metadata(repo, cancel: second);
+      await Future<void>.delayed(Duration.zero);
+      expect([first.waiting, second.waiting], [1, 1]);
+
+      slow.release.complete();
+      await Future.wait([a, b]);
+      expect([first.waiting, second.waiting], [0, 0]);
+    });
+
+    test('lets go of the callers\' tokens once it fails', () async {
+      transport.on(base, Reply(404, {}));
+      final token = CountedToken();
+      await expectLater(
+        source.metadata(repo, cancel: token),
+        throwsA(isA<RepoSourceException>()),
+      );
+      expect(token.waiting, 0);
+    });
+
+    test('lets go of the token of a caller that cancelled', () async {
+      final slow = SlowTransport();
+      final shared = GitHubRestSource(slow);
+      final leaving = CountedToken();
+      final staying = CountedToken();
+      final a = shared.metadata(repo, cancel: leaving);
+      final b = shared.metadata(repo, cancel: staying);
+      await Future<void>.delayed(Duration.zero);
+
+      leaving.cancel();
+      await expectLater(a, cancelled);
+      expect(leaving.waiting, 0);
+      slow.release.complete();
+      await b;
+      expect(staying.waiting, 0);
     });
   });
 

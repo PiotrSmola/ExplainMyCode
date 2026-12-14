@@ -142,6 +142,53 @@ void main() {
     await tearDownApp(tester, db);
   });
 
+  testWidgets('a file that is not found is downloaded on the next check', (
+    tester,
+  ) async {
+    final db = memoryDatabase();
+    final fake = FakeRepoSource(
+      metadata: {sampleRepo: sampleMetadata},
+      files: {'app.py': pythonSample, 'README.md': markdownSample},
+    );
+    await pumpTestApp(tester, source: fake, db: db);
+    await openPicker(tester);
+    await tester.tap(find.byKey(const ValueKey('download')));
+    await tester.pumpAndSettle();
+
+    // The repository is made private after its tree was listed.
+    fake
+      ..files = {
+        'app.py': '$pythonSample\n# more\n',
+        'README.md': markdownSample,
+      }
+      ..headSha = 'b' * 40
+      ..treeSha = 'u' * 40
+      ..blobError = const RepoSourceException(RepoErrorKind.notFound);
+    await tester.tap(find.byKey(const ValueKey('project-menu')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('check-updates')));
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('1 changed file could not be downloaded'),
+      findsOneWidget,
+    );
+    expect(
+      find.textContaining('No public repository was found'),
+      findsOneWidget,
+    );
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+
+    fake.blobError = null;
+    await tester.tap(find.byKey(const ValueKey('project-menu')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('check-updates')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Updated to bbbbbbb'), findsOneWidget);
+    expect(find.textContaining('can no longer be studied'), findsNothing);
+    await tearDownApp(tester, db);
+  });
+
   testWidgets('a link that leads to another repository is reported', (
     tester,
   ) async {
