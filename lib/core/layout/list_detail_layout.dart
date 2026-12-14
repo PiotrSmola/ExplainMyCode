@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart' show listEquals;
 import 'package:material_ui/material_ui.dart';
 
 import 'pane_split.dart';
+import 'snack_bars.dart';
 
 /// A list with the selected item's details beside it, as decided by
 /// [PaneSplit]. Without [detail] only the list is shown; the list keeps its
@@ -15,6 +16,7 @@ import 'pane_split.dart';
 /// Each pane is usually a [Scaffold] with its own app bar. The detail pane
 /// has its own [ScaffoldMessenger], so its snack bars appear in that pane,
 /// above its bottom bar and floating button, and not in the list as well.
+/// Snack bars fit the pane that shows them, see [ReadableSnackBars].
 class ListDetailLayout extends StatefulWidget {
   const ListDetailLayout({super.key, required this.list, this.detail});
 
@@ -51,7 +53,7 @@ class _ListDetailLayoutState extends State<ListDetailLayout> {
           child: MediaQuery.removePadding(
             context: context,
             removeRight: true,
-            child: list,
+            child: ReadableSnackBars(child: list),
           ),
         ),
         LayoutId(
@@ -65,7 +67,7 @@ class _ListDetailLayoutState extends State<ListDetailLayout> {
           child: MediaQuery.removePadding(
             context: context,
             removeLeft: true,
-            child: ScaffoldMessenger(child: detail),
+            child: ReadableSnackBars(child: ScaffoldMessenger(child: detail)),
           ),
         ),
       ],

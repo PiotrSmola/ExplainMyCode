@@ -5,7 +5,7 @@ import 'package:flutter_localizations/flutter_localizations.dart'
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../core/layout/window_class.dart';
+import '../core/layout/snack_bars.dart';
 import '../features/settings/settings.dart';
 import '../l10n/strings.dart';
 import 'home_shell.dart';
@@ -31,10 +31,7 @@ class ExplainMyCodeApp extends ConsumerWidget {
       themeMode: settings.themeMode,
       theme: buildTheme(Brightness.light),
       darkTheme: buildTheme(Brightness.dark),
-      builder: (context, child) => Theme(
-        data: adaptToWindow(Theme.of(context), WindowClass.of(context)),
-        child: child!,
-      ),
+      builder: (context, child) => ReadableSnackBars(child: child!),
       home: const HomeShell(),
     );
   }
