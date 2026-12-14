@@ -4,7 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/db/database.dart';
 import '../../../core/layout/list_detail_layout.dart';
 import '../../../core/layout/readable_width.dart';
-import '../../../core/providers.dart';
+import '../../../core/now.dart';
 import '../../../l10n/strings.dart';
 import '../application/providers.dart';
 import '../domain/card_filter.dart';
@@ -96,7 +96,7 @@ class _CardBrowserScreenState extends ConsumerState<CardBrowserScreen> {
   Widget build(BuildContext context) {
     final t = Strings.of(context)!;
     final theme = Theme.of(context);
-    final now = ref.watch(clockProvider).now().toUtc();
+    final now = ref.watch(nowProvider).toUtc();
     final all = ref.watch(browsableCardsProvider(widget.repoId)).value;
     final cards = all ?? const <StudyCard>[];
     final kinds = {for (final c in cards) CardKind.values.byName(c.kind)};

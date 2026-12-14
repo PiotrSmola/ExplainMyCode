@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/db/database.dart';
+import '../../../core/now.dart';
 import '../../../core/providers.dart';
 import '../../projects/application/providers.dart';
 import '../data/card_repository.dart';
@@ -52,6 +53,14 @@ final candidatesProvider = StreamProvider<List<PlanCandidate>>(
   (ref) => ref.watch(sessionRepositoryProvider).watchCandidates(),
 );
 
-final progressProvider = StreamProvider<ProgressStats>(
-  (ref) => ref.watch(sessionRepositoryProvider).watchProgress(),
-);
+/// Ratings today, the streak and the forecast count calendar days, so they
+/// are read again when the day changes while the app stays open.
+final progressProvider = StreamProvider<ProgressStats>((ref) {
+  ref.watch(nowProvider.select(_localDay));
+  return ref.watch(sessionRepositoryProvider).watchProgress();
+});
+
+DateTime _localDay(DateTime time) {
+  final local = time.toLocal();
+  return DateTime(local.year, local.month, local.day);
+}

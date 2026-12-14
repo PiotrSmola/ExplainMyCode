@@ -2,7 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/layout/readable_width.dart';
-import '../../../core/providers.dart';
+import '../../../core/now.dart';
 import '../../../l10n/strings.dart';
 import '../../projects/application/providers.dart';
 import '../../projects/ui/projects_screen.dart';
@@ -21,7 +21,7 @@ class StudyTab extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final t = Strings.of(context)!;
     final theme = Theme.of(context);
-    final now = ref.watch(clockProvider).now().toUtc();
+    final now = ref.watch(nowProvider).toUtc();
     final candidates = ref.watch(candidatesProvider).value ?? const [];
     final projects = ref.watch(projectsProvider).value ?? const [];
     final active = ref.watch(activeSessionProvider).value;
