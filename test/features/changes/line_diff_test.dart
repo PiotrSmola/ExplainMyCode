@@ -51,6 +51,19 @@ void main() {
     expect(d.addedCount, 2000);
   });
 
+  test('diff cost counts only the changed middle part', () {
+    final lines = [for (var i = 0; i < 100; i++) 'line $i'];
+    expect(diffCost(lines, lines), 1);
+    expect(diffCost(lines, [...lines]..[50] = 'changed'), 4);
+    final before = [for (var i = 0; i < 600; i++) 'old $i'];
+    final after = [for (var i = 0; i < 600; i++) 'new $i'];
+    expect(diffCost(before, after), 601 * 601);
+    expect(diffCost(before, after), greaterThan(backgroundDiffCells));
+    // Too large to align: replaced as a whole, which is cheap.
+    final longer = [for (var i = 0; i < 2000; i++) 'other $i'];
+    expect(diffCost(longer, [...after, ...after, ...after, ...after]), 0);
+  });
+
   test('change cards describe a changed condition and value', () {
     const before = '''
 def can_vote(age):

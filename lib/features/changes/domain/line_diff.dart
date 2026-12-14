@@ -93,6 +93,9 @@ String _key(String line) => line.trimRight();
   return (prefix, suffix);
 }
 
+/// Diffs whose [diffCost] is above this run away from the UI isolate.
+const backgroundDiffCells = 250000;
+
 /// Table cells that [diffLines] fills to align the changed middle parts of
 /// [before] and [after]. Zero when that part is replaced as a whole, which
 /// is cheap. Lets callers move only expensive diffs off the UI isolate.

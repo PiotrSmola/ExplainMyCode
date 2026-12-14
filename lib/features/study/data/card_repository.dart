@@ -59,9 +59,6 @@ class CardRepository {
   /// Files with more characters are turned into cards in another isolate.
   static const backgroundChars = 8 * 1024;
 
-  /// Diffs that fill more table cells run in another isolate.
-  static const backgroundDiffCells = 250000;
-
   static const _cardsPerBatch = 500;
 
   /// Regenerates cards for every studied file of the active version.
