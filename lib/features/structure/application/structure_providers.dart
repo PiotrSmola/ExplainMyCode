@@ -1,7 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/background.dart';
 import '../../../core/cancel.dart';
 import '../../../core/db/database.dart';
+import '../../../core/providers.dart';
 import '../../projects/application/providers.dart';
 import '../../projects/data/library_repository.dart';
 import '../../projects/domain/repo_ref.dart';
@@ -37,29 +39,96 @@ class ProjectTree {
   final bool complete;
 }
 
-final projectTreeProvider = FutureProvider.autoDispose
-    .family<ProjectTree?, int>((ref, repoId) async {
+/// Folder tree and blob shas of one stored version. They depend only on the
+/// commit, so they are built once for each version and kept while study
+/// files and stored texts change.
+class VersionTree {
+  const VersionTree({
+    required this.root,
+    required this.blobs,
+    required this.complete,
+  });
+
+  final FolderNode root;
+  final Map<String, String> blobs;
+  final bool complete;
+}
+
+/// Versions with more files than this are mapped away from the UI isolate.
+const backgroundTreeFiles = 5000;
+
+final versionTreeProvider = FutureProvider.autoDispose
+    .family<VersionTree, (int, String)>((ref, key) async {
+      final (repoId, commit) = key;
       final library = ref.watch(libraryProvider);
-      // Rebuild when study files change.
-      final files = await ref.watch(studyFilesProvider(repoId).future);
-      final repo = await library.repository(repoId);
-      final commit = repo?.activeCommit;
-      if (repo == null || commit == null) return null;
+      final runner = ref.watch(backgroundRunnerProvider);
       final entries = await library.entries(repoId, commit);
       final snapshot = await library.snapshot(repoId, commit);
       final regular = entries.where((e) => e.type == 'blob').toList();
+      final job = _TreeJob(
+        paths: [for (final e in regular) e.path],
+        sizes: [for (final e in regular) e.size],
+        blobShas: [for (final e in regular) e.blobSha],
+      );
+      final (root, blobs) = await runSized(
+        runner,
+        job.run,
+        size: regular.length,
+        threshold: backgroundTreeFiles,
+      );
+      return VersionTree(
+        root: root,
+        blobs: blobs,
+        complete: snapshot?.completeScope ?? false,
+      );
+    });
+
+/// Plain data of one version, safe to send to another isolate.
+class _TreeJob {
+  const _TreeJob({
+    required this.paths,
+    required this.sizes,
+    required this.blobShas,
+  });
+
+  final List<String> paths;
+  final List<int?> sizes;
+  final List<String> blobShas;
+
+  (FolderNode, Map<String, String>) run() => (
+    buildFolderMap([
+      for (var i = 0; i < paths.length; i++)
+        FolderFile(path: paths[i], size: sizes[i]),
+    ]),
+    {for (var i = 0; i < paths.length; i++) paths[i]: blobShas[i]},
+  );
+}
+
+final projectTreeProvider = FutureProvider.autoDispose
+    .family<ProjectTree?, int>((ref, repoId) async {
+      // Providers are watched before the first await where possible: one
+      // watched only after an await is released at the next rebuild, and the
+      // version tree would be built again on every change of study files.
+      final files = ref.watch(studyFilesProvider(repoId).future);
+      final project = ref.watch(projectProvider(repoId));
+      final repo = project.hasValue
+          ? project.value
+          : await ref.watch(projectProvider(repoId).future);
+      final commit = repo?.activeCommit;
+      if (repo == null || commit == null) return null;
+      final version = ref.watch(versionTreeProvider((repoId, commit)).future);
+      final studied = await files;
+      final tree = await version;
       return ProjectTree(
         repo: repo,
-        root: buildFolderMap([
-          for (final e in regular) FolderFile(path: e.path, size: e.size),
-        ]),
-        blobs: {for (final e in regular) e.path: e.blobSha},
+        root: tree.root,
+        blobs: tree.blobs,
         available: {
-          for (final f in files)
+          for (final f in studied)
             if (f.available) f.path,
         },
-        studied: {for (final f in files) f.path},
-        complete: snapshot?.completeScope ?? false,
+        studied: {for (final f in studied) f.path},
+        complete: tree.complete,
       );
     });
 
