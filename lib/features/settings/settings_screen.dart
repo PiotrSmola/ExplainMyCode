@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/version.dart';
 import '../../core/format.dart';
 import '../../core/layout/readable_width.dart';
+import '../../core/widgets/destructive.dart';
 import '../../l10n/strings.dart';
 import '../backup/ui/export_screen.dart';
 import '../projects/application/providers.dart';
@@ -196,6 +197,7 @@ class SettingsScreen extends ConsumerWidget {
                                 key: const ValueKey(
                                   'confirm-delete-recordings',
                                 ),
+                                style: destructiveButtonStyle(context),
                                 onPressed: () => Navigator.pop(context, true),
                                 child: Text(t.delete),
                               ),

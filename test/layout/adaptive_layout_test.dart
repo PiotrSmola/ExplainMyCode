@@ -430,6 +430,8 @@ void main() {
     expect(find.byType(DetailPlaceholder), findsOneWidget);
     expect(find.byKey(ValueKey('project-${sampleMetadata.id}')), findsNothing);
     expect(find.byKey(const ValueKey('project-$sampleRepoId')), findsOneWidget);
+    // The message outlives the pane that asked for the deletion.
+    expect(find.text('${sampleMetadata.name} was deleted.'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tearDownApp(tester, db);
   });

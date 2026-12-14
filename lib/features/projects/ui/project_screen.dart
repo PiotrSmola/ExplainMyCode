@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/db/database.dart';
 import '../../../core/format.dart';
 import '../../../core/layout/readable_width.dart';
+import '../../../core/widgets/destructive.dart';
 import '../../../l10n/strings.dart';
 import '../../source/domain/language.dart';
 import '../../source/domain/source_text.dart';
@@ -117,6 +118,10 @@ class ProjectScreen extends ConsumerWidget {
     Repository repo,
   ) async {
     final t = Strings.of(context)!;
+    final navigator = Navigator.of(context);
+    // The messenger of the app: a project beside the list has its own, which
+    // closes together with the project.
+    final messenger = ScaffoldMessenger.of(navigator.context);
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -129,6 +134,7 @@ class ProjectScreen extends ConsumerWidget {
           ),
           FilledButton(
             key: const ValueKey('confirm-delete'),
+            style: destructiveButtonStyle(context),
             onPressed: () => Navigator.pop(context, true),
             child: Text(t.delete),
           ),
@@ -136,7 +142,6 @@ class ProjectScreen extends ConsumerWidget {
       ),
     );
     if (confirmed != true || !context.mounted) return;
-    final navigator = Navigator.of(context);
     final library = ref.read(libraryProvider);
     final cleaner = ref.read(recordingCleanerProvider);
     final selection = ref.read(selectedProjectProvider.notifier);
@@ -145,6 +150,9 @@ class ProjectScreen extends ConsumerWidget {
     if (selection.state == repo.repoId) selection.state = null;
     await cleaner(recordings);
     navigator.popUntil((route) => route.isFirst);
+    messenger.showSnackBar(
+      SnackBar(content: Text(t.projectDeleted(repo.name))),
+    );
   }
 }
 

@@ -222,6 +222,14 @@
     }
   },
   "deleteProjectBody": "Downloaded files, cards, review history, notes and recordings of this project will be removed from this device. This cannot be undone.",
+  "projectDeleted": "{name} was deleted.",
+  "@projectDeleted": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "delete": "Delete",
   "addFiles": "Add files",
   "studyFiles": "Files to study",
