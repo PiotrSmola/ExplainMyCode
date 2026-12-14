@@ -152,7 +152,7 @@
   "studyToday": "Na dziś",
   "reviewsDue": "{count, plural, =0{Brak powtórek na dziś} =1{1 powtórka na dziś} few{{count} powtórki na dziś} many{{count} powtórek na dziś} other{{count} powtórki na dziś}}",
   "newCards": "{count, plural, =0{brak nowych kart} =1{1 nowa karta} few{{count} nowe karty} many{{count} nowych kart} other{{count} nowej karty}}",
-  "startSession": "{count, plural, =1{Zacznij sesję z 1 kartą} other{Zacznij sesję: {count} kart}}",
+  "startSession": "{count, plural, =1{Zacznij sesję z 1 kartą} few{Zacznij sesję: {count} karty} many{Zacznij sesję: {count} kart} other{Zacznij sesję: {count} karty}}",
   "noCardsToStudy": "Teraz nie ma nic do nauki. Dodaj pliki do projektu albo wróć, gdy pojawią się powtórki.",
   "noProjectsYet": "Dodaj publiczne repozytorium albo otwórz wbudowany przykład, żeby dostać karty.",
   "sessionInProgress": "Niedokończona sesja: karta {index} z {total}",
