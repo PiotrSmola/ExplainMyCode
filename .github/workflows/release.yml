@@ -1,0 +1,190 @@
+# Publishes a release when a version tag is pushed. The tag must match pubspec.yaml: version
+# 0.1.0-beta.2+3 is released by the tag v0.1.0-beta.2. The build job runs the quality gate, builds the
+# APK and checks its version and signature; the publish job attaches the APK and its .sha256 file to a
+# new GitHub release. A pull request that changes this workflow runs the build job only.
+#
+# Signing: with the KEYSTORE_BASE64 and KEYSTORE_PASSWORD secrets (and optionally KEY_ALIAS, default
+# beta, and KEY_PASSWORD, default KEYSTORE_PASSWORD) the APK is signed with that key, so each release
+# installs over the previous one. Without them it is signed with the runner's temporary debug key,
+# which is different every time: a new release then installs only after the old one is uninstalled.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - android/app/build.gradle.kts
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      apk: ${{ steps.version.outputs.apk }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Match the tag with pubspec.yaml
+        id: version
+        run: |
+          value=$(awk '/^version:/{print $2; exit}' pubspec.yaml)
+          if ! [[ "$value" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?\+[1-9][0-9]*$ ]]; then
+            echo "::error file=pubspec.yaml::Version $value needs a build number, for example 0.1.0-beta.2+3."
+            exit 1
+          fi
+          tag="v${value%+*}"
+          if [[ "$GITHUB_REF_TYPE" == tag && "$GITHUB_REF_NAME" != "$tag" ]]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match version $value in pubspec.yaml. Expected tag: $tag."
+            exit 1
+          fi
+          {
+            echo "tag=$tag"
+            echo "name=${value%+*}"
+            echo "code=${value#*+}"
+            echo "apk=explain-my-code-$tag.apk"
+          } >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.1'
+          channel: stable
+          cache: true
+
+      - name: Format, analyze and test
+        run: bash tool/check.sh
+
+      - name: Decode the signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::warning::No KEYSTORE_BASE64 secret: the APK is signed with a temporary debug key, different for every release."
+            exit 0
+          fi
+          if [ -z "$KEYSTORE_PASSWORD" ]; then
+            echo "::error::KEYSTORE_BASE64 is set but KEYSTORE_PASSWORD is not."
+            exit 1
+          fi
+          umask 077
+          printf '%s' "$KEYSTORE_BASE64" | tr -d ' \r\n' | base64 --decode > "$RUNNER_TEMP/release.keystore"
+
+      - name: Build the APK
+        env:
+          APP_KEY_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          APP_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          APP_KEY_ENTRY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          keystore="$RUNNER_TEMP/release.keystore"
+          if [ -s "$keystore" ]; then
+            export APP_KEYSTORE="$keystore"
+          fi
+          # Gradle downloads plugins first; a busy repository (HTTP 429) should not stop a release.
+          for attempt in 1 2 3; do
+            flutter build apk --release --no-pub && break
+            if [ "$attempt" -eq 3 ]; then exit 1; fi
+            echo "::warning::Build attempt $attempt failed; trying again in a minute."
+            sleep 60
+          done
+          if [ -s "$keystore" ]; then
+            keytool -exportcert -alias "${APP_KEY_ALIAS:-beta}" -keystore "$keystore" \
+              -storepass:env APP_KEY_PASSWORD | sha256sum | cut -d' ' -f1 > "$RUNNER_TEMP/expected-certificate"
+          fi
+
+      - name: Check the version and signature
+        env:
+          NAME: ${{ steps.version.outputs.name }}
+          CODE: ${{ steps.version.outputs.code }}
+          APK: ${{ steps.version.outputs.apk }}
+        run: |
+          file=build/app/outputs/flutter-apk/app-release.apk
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          if [ ! -x "$tools/apksigner" ]; then
+            tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)
+          fi
+          echo "Build tools: $tools"
+          info=$("$tools/aapt" dump badging "$file")
+          if [[ "$info" != *"versionCode='$CODE'"* || "$info" != *"versionName='$NAME'"* ]]; then
+            echo "::error::The APK is not version $NAME ($CODE)."
+            exit 1
+          fi
+          certs=$("$tools/apksigner" verify --print-certs "$file")
+          printf '%s\n' "$certs"
+          digest=$(printf '%s\n' "$certs" | awk '/certificate SHA-256 digest:/ {print $NF; exit}')
+          [ -n "$digest" ] || { echo "::error::The APK signature could not be read."; exit 1; }
+          if [ -s "$RUNNER_TEMP/expected-certificate" ]; then
+            if [ "$digest" != "$(cat "$RUNNER_TEMP/expected-certificate")" ]; then
+              echo "::error::The APK is not signed with the KEYSTORE_BASE64 key."
+              exit 1
+            fi
+            signature="Signed with the project key, certificate SHA-256 \`$digest\`. It installs over earlier releases signed with the same certificate."
+          else
+            signature="Signed with a temporary debug key, certificate SHA-256 \`$digest\`. Every release has a different one, so uninstall an earlier version before installing this one; uninstalling deletes its projects and progress."
+          fi
+          mkdir -p dist
+          cp "$file" "dist/$APK"
+          (cd dist && sha256sum "$APK" > "$APK.sha256")
+          { cat docs/release-notes.md; printf '\n## Signature\n\n%s\n' "$signature"; } > dist/notes.md
+          {
+            echo "### ExplainMyCode $NAME ($CODE)"
+            echo
+            echo "- APK: \`$APK\`, $(du -h "dist/$APK" | cut -f1)"
+            echo "- SHA-256: \`$(cut -d' ' -f1 "dist/$APK.sha256")\`"
+            echo "- $signature"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Remove the signing key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.keystore" "$RUNNER_TEMP/expected-certificate"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release
+          path: dist/
+          retention-days: 7
+
+  publish:
+    needs: build
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.build.outputs.tag }}
+          APK: ${{ needs.build.outputs.apk }}
+        run: |
+          sha256sum --check "$APK.sha256"
+          gh release create "$TAG" "$APK" "$APK.sha256" \
+            --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "ExplainMyCode ${TAG#v}" \
+            --notes-file notes.md

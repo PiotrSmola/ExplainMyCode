@@ -14,7 +14,7 @@ tag="v${value%+*}"
 build="${value#*+}"
 name=$(awk '/^name:/{print $2; exit}' pubspec.yaml | tr '_' '-')
 apk="$name-$tag.apk"
-expected=$(keytool -exportcert -alias beta -keystore "$APP_KEYSTORE" -storepass:env APP_KEY_PASSWORD | sha256sum | cut -d' ' -f1)
+expected=$(keytool -exportcert -alias "${APP_KEY_ALIAS:-beta}" -keystore "$APP_KEYSTORE" -storepass:env APP_KEY_PASSWORD | sha256sum | cut -d' ' -f1)
 bash tool/check.sh
 flutter build apk --release --no-pub --build-name="${tag#v}" --build-number="$build"
 file=build/app/outputs/flutter-apk/app-release.apk

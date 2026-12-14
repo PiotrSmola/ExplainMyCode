@@ -140,11 +140,23 @@ flutter build apk --release --no-pub
 
 ## Releases
 
-Betas are built locally with `tool/package.sh` and your own keystore (`APP_KEYSTORE`, `APP_KEY_PASSWORD`,
-alias `beta`). The script runs the quality gate, builds the APK, checks the signing certificate, the version
-and the checksum, and copies the APK with its `.sha256` file to `artifacts/`. It never pushes or publishes
-anything: the GitHub pre-release is created by hand, as described in the build guide. Keystores and
-passwords are never committed.
+Pushing a version tag publishes a release. The tag must match `pubspec.yaml`: version `0.1.0-beta.2+3` is
+released by `v0.1.0-beta.2`.
+
+```bash
+git tag -a v0.1.0-beta.2 -m "ExplainMyCode 0.1.0-beta.2" <commit on main>
+git push origin v0.1.0-beta.2
+```
+
+The Release workflow runs the quality gate, builds the APK, checks its version and signature and attaches
+the APK with its `.sha256` file to a new GitHub release. With the `KEYSTORE_BASE64` and `KEYSTORE_PASSWORD`
+repository secrets (optionally `KEY_ALIAS`, default `beta`, and `KEY_PASSWORD`) the APK is signed with that
+key, so each release installs over the previous one. Without them it is signed with a temporary debug key
+that changes with every release, so a new release installs only after the old one is uninstalled.
+
+`tool/package.sh` builds the same APK locally with your own keystore (`APP_KEYSTORE`, `APP_KEY_PASSWORD`,
+optionally `APP_KEY_ALIAS`), checks the certificate, the version and the checksum, and copies the APK with
+its `.sha256` file to `artifacts/`. It never publishes anything. Keystores and passwords are never committed.
 
 ## Privacy
 

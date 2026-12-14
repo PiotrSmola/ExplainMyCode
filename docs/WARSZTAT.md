@@ -125,7 +125,7 @@ if [ ! -e "$APP_KEYSTORE" ]; then
 fi
 ```
 
-**Przed każdym wydaniem** zwiększ wersję w pubspec.yaml, np. `0.1.0-beta.1+2`, potem `0.1.0-beta.2+3`, potem `0.1.1-beta.1+4`. Zawsze zwiększaj liczbę po plusie. Numer 0.0.1+1 jest wyłącznie startowy. Sprawdź istniejące tagi i wersję ostatniego wydania. Uzupełnij `docs/release-notes.md`. Test aktualizacji wymaga tej samej tożsamości podpisu i tego samego applicationId.
+**Przed każdym wydaniem** zwiększ wersję w pubspec.yaml, np. `0.1.0-beta.1+2`, potem `0.1.0-beta.2+3`, potem `0.1.1-beta.1+4`. Zawsze zwiększaj liczbę po plusie. Numer 0.0.1+1 jest wyłącznie startowy. Sprawdź istniejące tagi i wersję ostatniego wydania. Uzupełnij `docs/release-notes.md`. Test aktualizacji wymaga tej samej tożsamości podpisu i tego samego applicationId. Wydanie buduje workflow Release (niżej); lokalna budowa własnym kluczem jest opcjonalna i służy do próby przed tagiem.
 
 ```bash
 export APP_KEYSTORE="$HOME/.android-keys/explain_my_code.p12"
@@ -139,35 +139,21 @@ export APP_KEYSTORE="$HOME/.android-keys/explain_my_code.p12"
 
 Skrypt nie publikuje. Kończy się błędem bez klucza i poprawnej numeracji beta. Sprawdza certyfikat wyjściowego APK względem keystore, nazwę wersji, versionCode i sumę SHA-256. Porównaj odcisk certyfikatu z poprzednim wydaniem. Dla testu najpierw zainstaluj poprzednią betę, wpisz przykładowe dane, potem użyj `adb install -r` z faktyczną ścieżką nowego APK. Nie odinstalowuj starej wersji automatycznie. Jeśli Android odrzuca podpis, wstrzymaj wydanie i sprawdź źródło klucza.
 
-**Opcjonalna publikacja przez właściciela** po udanej próbie aktualizacji i integracji na main. Kroki dotyczą konta wydawcy, nie kont użytkowników aplikacji. Wymagają GitHub CLI z dostępem do właściwego repozytorium. Nie publikuj dema startowego. Jeśli istnieje automatyzacja wydania z tagu, wybierz jeden mechanizm, aby nie dublować publikacji.
+**Publikacja przez właściciela: tag uruchamia workflow Release.** Wersja w pubspec.yaml i `docs/release-notes.md` są już na main, a CI jest zielone. Tag musi wskazywać commit na main, który zawiera `.github/workflows/release.yml`, i odpowiadać wersji: `0.1.0-beta.2+3` wydaje tag `v0.1.0-beta.2`. Nie publikuj dema startowego.
 
 ```bash
-set -e
 git switch main
 git pull --ff-only
-test -z "$(git status --porcelain)"
-test "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)"
-value=$(awk '/^version:/{print $2; exit}' pubspec.yaml)
-tag="v${value%+*}"
-apk="explain-my-code-$tag.apk"
-test -s docs/release-notes.md
-(cd artifacts && sha256sum --check "$apk.sha256")
-gh repo view --json nameWithOwner
 git log -1 --oneline
+git tag -a v0.1.0-beta.2 -m "ExplainMyCode 0.1.0-beta.2" HEAD
+git push origin v0.1.0-beta.2
 ```
 
-Sprawdź, czy repozytorium i commit odpowiadają przetestowanemu wydaniu. Jeśli main zmienił się po budowie, zbuduj ponownie. Z tego samego katalogu i w tej samej powłoce po potwierdzeniu zakresu publikacji:
+Workflow uruchamia `tool/check.sh`, buduje APK, sprawdza versionCode, versionName i podpis, a potem tworzy wydanie z APK, plikiem `.sha256` i notatkami z `docs/release-notes.md`, uzupełnionymi o odcisk certyfikatu. Postęp widać w zakładce Actions. Gdy tag nie zgadza się z wersją albo kontrola nie przejdzie, wydanie nie powstaje: popraw przyczynę na main, usuń tag (`git push origin :refs/tags/v0.1.0-beta.2`, potem `git tag -d v0.1.0-beta.2`) i utwórz go ponownie. Nie przesuwaj taga, który ma już opublikowane wydanie: wydaj kolejną wersję.
 
-```bash
-git tag -a "$tag" -m "ExplainMyCode ${tag#v}" HEAD
-git push origin "refs/tags/$tag"
-gh release create "$tag" "artifacts/$apk" "artifacts/$apk.sha256" \
-  --verify-tag --prerelease --title "ExplainMyCode ${tag#v}" \
-  --notes-file docs/release-notes.md
-gh release view "$tag" --json url,assets
-```
+Podpis: bez sekretów APK jest podpisany tymczasowym kluczem debug runnera, innym przy każdym wydaniu, więc nową wersję da się zainstalować dopiero po odinstalowaniu poprzedniej, co usuwa dane. Aby kolejne wydania instalowały się jako aktualizacje, dodaj raz w Settings → Secrets and variables → Actions sekrety `KEYSTORE_BASE64` (wynik `base64 -w0 "$APP_KEYSTORE"`) i `KEYSTORE_PASSWORD`; jeśli alias klucza to nie `beta` albo klucz ma osobne hasło, także `KEY_ALIAS` i `KEY_PASSWORD`. Workflow sam wybierze klucz z sekretów i sprawdzi, że APK jest nim podpisany. Pierwsze wydanie z nowym kluczem także wymaga odinstalowania wersji z innym podpisem.
 
-Jeżeli ręczne polecenie zatrzyma się po wysłaniu tagu, najpierw sprawdź zdalny tag i status wydania. Napraw pominięty krok bez przesuwania tagu. Pobierz opublikowany plik z linku w README do świeżego katalogu i ponownie zweryfikuj sumę oraz podpis.
+Po publikacji pobierz plik z wydania do świeżego katalogu i zweryfikuj sumę oraz podpis (`sha256sum --check`, `apksigner verify --print-certs`), a potem dodaj bezpośredni link na górze README.
 
 ## 7. Najczęstsze problemy
 

@@ -33,10 +33,11 @@ android {
     signingConfigs {
         if (!betaStore.isNullOrBlank()) {
             create("beta") {
+                val storePass = System.getenv("APP_KEY_PASSWORD")
                 storeFile = file(betaStore)
-                storePassword = System.getenv("APP_KEY_PASSWORD")
-                keyAlias = "beta"
-                keyPassword = System.getenv("APP_KEY_PASSWORD")
+                storePassword = storePass
+                keyAlias = System.getenv("APP_KEY_ALIAS")?.takeIf { it.isNotBlank() } ?: "beta"
+                keyPassword = System.getenv("APP_KEY_ENTRY_PASSWORD")?.takeIf { it.isNotBlank() } ?: storePass
             }
         }
     }
