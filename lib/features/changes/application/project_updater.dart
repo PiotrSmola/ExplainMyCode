@@ -31,6 +31,7 @@ class UpdateResult {
     this.toCommit,
     this.changedFiles = 0,
     this.removedFiles = 0,
+    this.unstudyableFiles = 0,
     this.missingFiles = 0,
     this.changeCards = 0,
     this.stoppedBy,
@@ -46,7 +47,13 @@ class UpdateResult {
   /// Studied files that no longer exist in the new version.
   final int removedFiles;
 
-  /// Changed files whose new text is not stored yet.
+  /// Changed files that can no longer be studied: in the new version they
+  /// are too large, not text, a link or a submodule. When the new version
+  /// becomes active, their cards are archived like those of removed files.
+  final int unstudyableFiles;
+
+  /// Changed files whose new text could not be downloaded this time, for
+  /// example because of the rate limit or the network.
   final int missingFiles;
   final int changeCards;
   final RepoSourceException? stoppedBy;
@@ -54,7 +61,8 @@ class UpdateResult {
 
 /// Moves a project to the newest commit of its default branch. Only the
 /// studied files that changed are downloaded. The active version switches
-/// only when all of them are stored, so a session never mixes versions.
+/// only when each of them is stored or can no longer be studied, so a
+/// session never mixes versions.
 class ProjectUpdater {
   ProjectUpdater(this._source, this._library, this._cards);
 
@@ -128,9 +136,16 @@ class ProjectUpdater {
       }
       if (next.entry.sha != oldBlobs[f.path]) changed.add(next);
     }
+    // The tree already tells which files became too large, a link or a
+    // submodule; the downloads tell which ones are no longer text.
+    final unstudyable = {
+      for (final f in changed)
+        if (!f.selectable) f.path,
+    };
     final toDownload = <FileInfo>[];
     for (final f in changed) {
-      if (await _library.sourceText(repoId, f.entry.sha) == null) {
+      if (f.selectable &&
+          await _library.sourceText(repoId, f.entry.sha) == null) {
         toDownload.add(f);
       }
     }
@@ -153,7 +168,13 @@ class ProjectUpdater {
       for (final f in ok)
         DownloadedSource(f.file.path, f.file.entry.sha, f.text!.text),
     ]);
-    final missing = toDownload.length - ok.length;
+    final lost = [
+      for (final f in outcome.files)
+        if (_cannotBeStudied(f)) f.file.path,
+    ];
+    unstudyable.addAll(lost);
+    // Only failures that may pass keep the previous version active.
+    final missing = toDownload.length - ok.length - lost.length;
     if (missing > 0) {
       return UpdateResult(
         UpdateState.partial,
@@ -161,11 +182,12 @@ class ProjectUpdater {
         toCommit: head.commitSha,
         changedFiles: changed.length,
         removedFiles: removed,
+        unstudyableFiles: unstudyable.length,
         missingFiles: missing,
         stoppedBy: outcome.stoppedBy,
       );
     }
-    await _library.activate(repoId, head.commitSha);
+    await _library.activate(repoId, head.commitSha, setAside: unstudyable);
     await _cards.syncProject(repoId);
     final changeCards = from == null
         ? 0
@@ -176,7 +198,20 @@ class ProjectUpdater {
       toCommit: head.commitSha,
       changedFiles: changed.length,
       removedFiles: removed,
+      unstudyableFiles: unstudyable.length,
       changeCards: changeCards,
     );
   }
+
+  /// Download results that another attempt will not change: the content is
+  /// not text, or the server says the blob is too large or does not exist.
+  static bool _cannotBeStudied(DownloadedFile f) =>
+      f.problem != null ||
+      switch (f.error) {
+        RepoSourceException(
+          kind: RepoErrorKind.tooLarge || RepoErrorKind.notFound,
+        ) =>
+          true,
+        _ => false,
+      };
 }

@@ -307,5 +307,6 @@
   "exportFileReviews": "Powtórki",
   "exportFileDue": "następna powtórka",
   "exportFileProject": "Projekt",
-  "updateOtherRepository": "Link tego projektu prowadzi teraz do innego repozytorium, więc niczego nie zaktualizowano. Zapisana wersja zostaje bez zmian."
+  "updateOtherRepository": "Link tego projektu prowadzi teraz do innego repozytorium, więc niczego nie zaktualizowano. Zapisana wersja zostaje bez zmian.",
+  "updateUnstudyable": "{count, plural, =1{1 plik nie nadaje się już do nauki w tej wersji (jest za duży, pusty albo nie jest tekstem). Jego karty są pomijane w sesjach.} few{{count} pliki nie nadają się już do nauki w tej wersji (są za duże, puste albo nie są tekstem). Ich karty są pomijane w sesjach.} many{{count} plików nie nadaje się już do nauki w tej wersji (są za duże, puste albo nie są tekstem). Ich karty są pomijane w sesjach.} other{{count} pliku nie nadaje się już do nauki w tej wersji (są za duże, puste albo nie są tekstem). Ich karty są pomijane w sesjach.}}"
 }

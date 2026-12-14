@@ -231,13 +231,34 @@ class LibraryRepository {
   }
 
   /// Makes [commitSha] the version used for study.
-  Future<void> activate(int repoId, String commitSha) =>
-      (db.update(db.repositories)..where((r) => r.repoId.equals(repoId))).write(
-        RepositoriesCompanion(
-          activeCommit: Value(commitSha),
-          updatedAtUtc: Value(_now),
-        ),
-      );
+  ///
+  /// Cards of the [setAside] paths are archived in the same transaction:
+  /// their stored text belongs to an older version, so they must not be
+  /// studied with this one. The paths stay in the study list, and a later
+  /// version that can be studied again brings the unchanged cards back.
+  Future<void> activate(
+    int repoId,
+    String commitSha, {
+    Set<String> setAside = const {},
+  }) => db.transaction(() async {
+    if (setAside.isNotEmpty) {
+      await (db.update(db.cards)..where(
+            (c) =>
+                c.repoId.equals(repoId) &
+                c.path.isIn(setAside) &
+                c.status.isNotIn(['archived']),
+          ))
+          .write(const CardsCompanion(status: Value('archived')));
+    }
+    await (db.update(
+      db.repositories,
+    )..where((r) => r.repoId.equals(repoId))).write(
+      RepositoriesCompanion(
+        activeCommit: Value(commitSha),
+        updatedAtUtc: Value(_now),
+      ),
+    );
+  });
 
   Stream<List<StudyFileView>> watchStudyFiles(int repoId) {
     return db

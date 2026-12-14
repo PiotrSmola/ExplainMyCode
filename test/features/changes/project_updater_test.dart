@@ -1,4 +1,5 @@
 import 'package:drift/drift.dart' hide isNull, isNotNull;
+import 'package:explain_my_code/core/cancel.dart';
 import 'package:explain_my_code/core/clock.dart';
 import 'package:explain_my_code/core/db/database.dart';
 import 'package:explain_my_code/features/changes/application/project_updater.dart';
@@ -7,6 +8,7 @@ import 'package:explain_my_code/features/projects/application/tree_browser.dart'
 import 'package:explain_my_code/features/projects/data/library_repository.dart';
 import 'package:explain_my_code/features/projects/data/repo_source.dart';
 import 'package:explain_my_code/features/projects/domain/repo_models.dart';
+import 'package:explain_my_code/features/projects/domain/repo_ref.dart';
 import 'package:explain_my_code/features/study/data/card_repository.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -18,7 +20,7 @@ void main() {
   late AppDatabase db;
   late LibraryRepository library;
   late CardRepository cards;
-  late FakeRepoSource source;
+  late _Source source;
   late ProjectUpdater updater;
   final clock = FixedClock(DateTime.utc(2026, 7, 1, 10));
 
@@ -26,7 +28,7 @@ void main() {
     db = memoryDatabase();
     library = LibraryRepository(db, clock: clock);
     cards = CardRepository(db, library, clock: clock);
-    source = FakeRepoSource(
+    source = _Source(
       metadata: {sampleRepo: sampleMetadata},
       files: {'app.py': pythonSample, 'README.md': markdownSample},
       headSha: 'a' * 40,
@@ -169,9 +171,111 @@ void main() {
     );
   });
 
+  Future<List<StudyCard>> cardsOf(String path) async => [
+    for (final c in await cards.watchProjectCards(42).first)
+      if (c.path == path) c,
+  ];
+
+  test('a studied file that grows past the size limit is set aside', () async {
+    final huge = 'x = 1\n' * 50000;
+    newVersion({'app.py': huge, 'README.md': markdownSample});
+    // The real client refuses such a blob.
+    source.refused[FakeRepoSource.shaFor(huge)] = RepoErrorKind.tooLarge;
+    source.calls.clear();
+
+    final r = await updater.update(42);
+
+    expect(r.state, UpdateState.updated);
+    expect(r.unstudyableFiles, 1);
+    expect(r.missingFiles, 0);
+    expect(
+      source.calls.where((c) => c.startsWith('blob')),
+      isEmpty,
+      reason: 'the tree already says that the file is too large',
+    );
+    expect((await library.repository(42))!.activeCommit, 'b' * 40);
+    expect(await cardsOf('app.py'), isEmpty);
+    expect(await cardsOf('README.md'), isNotEmpty);
+
+    // Later commits are applied as usual.
+    source
+      ..files = {'app.py': huge, 'README.md': '$markdownSample\nMore.\n'}
+      ..headSha = 'c' * 40
+      ..treeSha = 'v' * 40;
+    final next = await updater.update(42);
+    expect(next.state, UpdateState.updated);
+    expect(next.unstudyableFiles, 0);
+  });
+
+  test('a studied file that is no longer text is set aside', () async {
+    newVersion({'app.py': '\n', 'README.md': markdownSample});
+
+    final r = await updater.update(42);
+
+    expect(r.state, UpdateState.updated);
+    expect(r.unstudyableFiles, 1);
+    expect((await library.repository(42))!.activeCommit, 'b' * 40);
+    expect(await cardsOf('app.py'), isEmpty);
+    final archived = await (db.select(
+      db.cards,
+    )..where((c) => c.path.equals('app.py'))).get();
+    expect(archived.map((c) => c.status).toSet(), {'archived'});
+  });
+
+  for (final kind in [RepoErrorKind.tooLarge, RepoErrorKind.notFound]) {
+    test('a blob refused as ${kind.name} is set aside', () async {
+      final changed = '$markdownSample\nMore docs.\n';
+      newVersion({'app.py': pythonSample, 'README.md': changed});
+      source.refused[FakeRepoSource.shaFor(changed)] = kind;
+
+      final r = await updater.update(42);
+
+      expect(r.state, UpdateState.updated);
+      expect(r.unstudyableFiles, 1);
+      expect(r.missingFiles, 0);
+      expect(await cardsOf('README.md'), isEmpty);
+      expect(await cardsOf('app.py'), isNotEmpty);
+    });
+  }
+
+  test('a server error still keeps the previous version', () async {
+    final changed = '$pythonSample\n# more\n';
+    newVersion({'app.py': changed, 'README.md': markdownSample});
+    source.refused[FakeRepoSource.shaFor(changed)] = RepoErrorKind.server;
+    final before = await cardsOf('app.py');
+
+    final r = await updater.update(42);
+
+    expect(r.state, UpdateState.partial);
+    expect(r.missingFiles, 1);
+    expect(r.unstudyableFiles, 0);
+    expect((await library.repository(42))!.activeCommit, 'a' * 40);
+    expect(await cardsOf('app.py'), hasLength(before.length));
+  });
+
   test('metadata errors are passed on', () async {
     source.error = const RepoSourceException(RepoErrorKind.network);
     expect(updater.update(42), throwsA(isA<RepoSourceException>()));
     expect(RepoHead, isNotNull);
   });
+}
+
+/// Answers like the real client for the blobs it is told to refuse.
+class _Source extends FakeRepoSource {
+  _Source({super.metadata, super.files, super.headSha, super.treeSha});
+
+  /// Blob SHA → the error the server answers with.
+  final refused = <String, RepoErrorKind>{};
+
+  @override
+  Future<List<int>> blob(
+    RepoRef ref,
+    String blobSha, {
+    CancelToken? cancel,
+  }) async {
+    final kind = refused[blobSha];
+    if (kind == null) return super.blob(ref, blobSha, cancel: cancel);
+    calls.add('blob $blobSha');
+    throw RepoSourceException(kind);
+  }
 }

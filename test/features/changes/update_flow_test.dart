@@ -58,6 +58,35 @@ void main() {
     await tearDownApp(tester, db);
   });
 
+  testWidgets('a file that can no longer be studied is reported', (
+    tester,
+  ) async {
+    final db = memoryDatabase();
+    final fake = FakeRepoSource(
+      metadata: {sampleRepo: sampleMetadata},
+      files: {'app.py': pythonSample, 'README.md': markdownSample},
+    );
+    await pumpTestApp(tester, source: fake, db: db);
+    await openPicker(tester);
+    await tester.tap(find.byKey(const ValueKey('download')));
+    await tester.pumpAndSettle();
+
+    fake
+      ..files = {'app.py': '\n', 'README.md': markdownSample}
+      ..headSha = 'b' * 40
+      ..treeSha = 'u' * 40;
+    await tester.tap(find.byKey(const ValueKey('project-menu')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('check-updates')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Updated to bbbbbbb'), findsOneWidget);
+    expect(
+      find.textContaining('1 file can no longer be studied'),
+      findsOneWidget,
+    );
+    await tearDownApp(tester, db);
+  });
+
   testWidgets('a link that leads to another repository is reported', (
     tester,
   ) async {
