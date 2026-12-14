@@ -7,8 +7,9 @@ want to understand and the app turns them into short exercises with spaced repet
 the phone from the text alone and work offline once the files are downloaded. Polish and English, no
 account, no ads, no analytics.
 
-**No APK has been published yet.** The beta is being tried on phones first. Until a release is out you can
-build the app yourself, see [Quick start](#quick-start).
+**[Download the APK (0.1.0-beta.2)](https://github.com/PiotrSmola/ExplainMyCode/releases/download/v0.1.0-beta.2/explain-my-code-v0.1.0-beta.2.apk)** · [checksum](https://github.com/PiotrSmola/ExplainMyCode/releases/download/v0.1.0-beta.2/explain-my-code-v0.1.0-beta.2.apk.sha256) ·
+[all releases](https://github.com/PiotrSmola/ExplainMyCode/releases). Android 7.0 or newer; a beta that has
+not been tried on a physical phone yet, see [What has been tested](#what-has-been-tested).
 
 <p align="center"><img src="docs/screenshots/en_04_answer.png" alt="A card asking what a fragment does, with hints to check the answer and four grades" width="300"></p>
 
@@ -90,17 +91,16 @@ build the app yourself, see [Quick start](#quick-start).
 
 ## Install the beta
 
-There is no published release yet. When there is one, it will be on
-[Releases](https://github.com/PiotrSmola/ExplainMyCode/releases) as `explain-my-code-v….apk` with a
-`.sha256` checksum next to it.
+The newest APK is on [Releases](https://github.com/PiotrSmola/ExplainMyCode/releases/latest) as
+`explain-my-code-v….apk`, with a `.sha256` checksum next to it.
 
 1. Download the APK and compare its SHA-256 checksum with the published one.
 2. Open the file on the phone. If Android asks, allow installing apps from this source (the browser or the
    file manager you used).
 3. Start ExplainMyCode and try the built-in example, which works offline.
 
-Android 7.0 or newer is required. A beta may be signed with a different key than the next one. If an update
-refuses to install, uninstalling removes your projects and progress; the export keeps a copy of your notes and
+Android 7.0 or newer is required. Betas are signed with a temporary key that changes with every release, so
+a new one installs only after the previous one is uninstalled. Uninstalling removes your projects and progress; the export keeps a copy of your notes and
 grades, but it cannot be imported back yet.
 
 ## Contributing
