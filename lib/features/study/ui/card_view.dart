@@ -10,6 +10,7 @@ import '../../source/ui/code_view.dart';
 import '../data/card_repository.dart';
 import '../domain/cards.dart';
 import '../domain/fragments.dart';
+import '../../source/ui/language_label.dart';
 
 /// Placeholder for hidden text. Its length does not depend on the answer.
 const hiddenMark = '▒▒▒▒▒▒▒▒';
@@ -38,10 +39,15 @@ class CardView extends ConsumerWidget {
     required this.revealed,
     this.choice,
     this.onChoice,
+    this.graded = true,
   });
 
   final LoadedCard card;
   final bool revealed;
+
+  /// Whether the learner grades the card afterwards, as in a session. The
+  /// card preview has no grades.
+  final bool graded;
 
   /// Selected option of a locate card.
   final int? choice;
@@ -69,8 +75,15 @@ class CardView extends ConsumerWidget {
         const SizedBox(height: 2),
         Text(
           [
-            t.lineRange(c.startLine, c.endLine),
-            language.label,
+            // Before the reveal a locate card names only the line in
+            // question: the range of its part is the answer.
+            if (card.kind == CardKind.locate &&
+                !revealed &&
+                p.probeLine != null)
+              t.lineNumber(p.probeLine!)
+            else
+              t.lineRange(c.startLine, c.endLine),
+            languageLabel(t, language),
             _recognitionLabel(t, p.recognition),
           ].join(' • '),
           style: theme.textTheme.bodySmall,
@@ -84,7 +97,11 @@ class CardView extends ConsumerWidget {
         ..._body(context, t, scale, wrap),
         if (revealed) ...[
           const SizedBox(height: 12),
-          _RevealFooter(card: card),
+          _RevealFooter(
+            key: ValueKey(card.card.cardId),
+            card: card,
+            graded: graded,
+          ),
         ],
       ],
     );
@@ -174,17 +191,30 @@ class CardView extends ConsumerWidget {
                     value: i,
                     enabled: !revealed,
                     contentPadding: EdgeInsets.zero,
+                    // Parts of code are named in code, sections in prose.
                     title: Text(
                       p.choices[i],
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        fontFamily: 'monospace',
-                      ),
+                      style:
+                          languageById(p.languageId).category ==
+                              FileCategory.code
+                          ? theme.textTheme.bodyMedium?.copyWith(
+                              fontFamily: 'monospace',
+                            )
+                          : theme.textTheme.bodyMedium,
                     ),
-                    secondary: revealed && i == p.answer
+                    secondary: !revealed
+                        ? null
+                        : i == p.answer
                         ? Icon(
                             Icons.check_circle,
                             color: theme.colorScheme.primary,
                             semanticLabel: t.correctAnswer,
+                          )
+                        : i == choice
+                        ? Icon(
+                            Icons.cancel,
+                            color: theme.colorScheme.error,
+                            semanticLabel: t.wrongAnswer,
                           )
                         : null,
                   ),
@@ -263,13 +293,24 @@ class CardView extends ConsumerWidget {
   }
 }
 
-class _RevealFooter extends ConsumerWidget {
-  const _RevealFooter({required this.card});
+class _RevealFooter extends ConsumerStatefulWidget {
+  const _RevealFooter({super.key, required this.card, required this.graded});
 
   final LoadedCard card;
+  final bool graded;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_RevealFooter> createState() => _RevealFooterState();
+}
+
+class _RevealFooterState extends ConsumerState<_RevealFooter> {
+  /// Self-check points the learner ticked off. They help while comparing
+  /// and are not stored.
+  final _ticked = <int>{};
+
+  @override
+  Widget build(BuildContext context) {
+    final card = widget.card;
     final t = Strings.of(context)!;
     final theme = Theme.of(context);
     final p = card.payload;
@@ -286,22 +327,25 @@ class _RevealFooter extends ConsumerWidget {
         if ((card.kind == CardKind.explain || card.kind == CardKind.change) &&
             hints.isNotEmpty) ...[
           Text(t.selfCheck, style: theme.textTheme.titleSmall),
-          for (final h in hints)
-            Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Icon(Icons.check_box_outline_blank, size: 18),
-                  const SizedBox(width: 8),
-                  Expanded(child: Text(_hintText(t, h))),
-                ],
+          for (final (i, h) in hints.indexed)
+            CheckboxListTile(
+              key: ValueKey('hint-$i'),
+              value: _ticked.contains(i),
+              onChanged: (on) => setState(
+                () => on == true ? _ticked.add(i) : _ticked.remove(i),
               ),
+              title: Text(_hintText(t, h)),
+              controlAffinity: ListTileControlAffinity.leading,
+              contentPadding: EdgeInsets.zero,
+              visualDensity: VisualDensity.compact,
             ),
           const SizedBox(height: 8),
         ],
         if (card.kind == CardKind.explain || card.kind == CardKind.section)
-          Text(t.compareYourAnswer, style: theme.textTheme.bodySmall),
+          Text(
+            widget.graded ? t.compareYourAnswer : t.compareYourExplanation,
+            style: theme.textTheme.bodySmall,
+          ),
         if (card.kind == CardKind.change)
           Text(t.proposeTest, style: theme.textTheme.bodySmall),
         if (!repo.builtIn)
@@ -355,13 +399,16 @@ String _hintText(Strings t, Hint h) => switch (h.kind) {
   HintKind.errors => t.hintErrors,
   HintKind.throws => t.hintThrows,
   HintKind.async => t.hintAsync,
-  HintKind.calls => t.hintCalls(h.names.join(', ')),
+  HintKind.calls => t.hintCalls(h.names.length, h.names.join(', ')),
   HintKind.state => t.hintState,
   HintKind.conditionChanged => t.hintConditionChanged,
   HintKind.valueChanged => t.hintValueChanged,
   HintKind.errorHandlingChanged => t.hintErrorHandlingChanged,
   HintKind.returnChanged => t.hintReturnChanged,
-  HintKind.callsChanged => t.hintCallsChanged(h.names.join(', ')),
+  HintKind.callsChanged => t.hintCallsChanged(
+    h.names.length,
+    h.names.join(', '),
+  ),
   HintKind.removedOnly => t.hintRemovedOnly,
   HintKind.addedOnly => t.hintAddedOnly,
 };

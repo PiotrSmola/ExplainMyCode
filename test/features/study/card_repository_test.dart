@@ -117,6 +117,20 @@ void main() {
     },
   );
 
+  test('identical code in one file is counted once', () async {
+    const block =
+        'def area(width, height):\n'
+        '    total = width * height\n'
+        '    if total < 0:\n'
+        '        raise ValueError("negative")\n'
+        '    return total\n';
+    await storeVersion(library, 'c1', {'app.py': ('b1', '$block\n\n$block')});
+    final result = await cards.syncProject(42);
+    final stored = await db.select(db.cards).get();
+    expect(stored, isNotEmpty);
+    expect(result.added, stored.length);
+  });
+
   test('a loaded card carries its fragment and stays offline', () async {
     await storeVersion(library, 'c1', {'README.md': ('b1', markdownSample)});
     await cards.syncProject(42);

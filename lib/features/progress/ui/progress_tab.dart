@@ -5,7 +5,7 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/layout/readable_width.dart';
-import '../../../core/providers.dart';
+import '../../../core/now.dart';
 import '../../../l10n/strings.dart';
 import '../../settings/settings_screen.dart';
 import '../../study/application/providers.dart';
@@ -18,7 +18,7 @@ class ProgressTab extends ConsumerWidget {
     final t = Strings.of(context)!;
     final theme = Theme.of(context);
     final stats = ref.watch(progressProvider).value;
-    final now = ref.watch(clockProvider).now().toLocal();
+    final now = ref.watch(nowProvider).toLocal();
     final locale = Localizations.localeOf(context).toLanguageTag();
 
     Widget tile(String label, int value, {Key? key}) => Expanded(

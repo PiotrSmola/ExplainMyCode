@@ -1,8 +1,10 @@
 import '../../../core/cancel.dart';
 import '../../source/domain/file_filter.dart';
+import '../../source/domain/source_text.dart';
 import '../data/library_repository.dart';
 import '../data/repo_source.dart';
 import '../domain/repo_models.dart';
+import '../domain/repo_ref.dart';
 import 'file_downloader.dart';
 import 'tree_browser.dart';
 
@@ -59,5 +61,29 @@ class ProjectImporter {
     }
     await afterImport?.call(metadata.id, browser.head.commitSha);
     return ImportResult(outcome, ok.length);
+  }
+
+  /// Downloads the text of a studied file of the active version again,
+  /// after the offline data limit removed it. Returns why the text cannot
+  /// be stored, or null once it is stored.
+  Future<DecodeProblem?> restoreFile({
+    required int repoId,
+    required RepoRef repo,
+    required String commitSha,
+    required String path,
+    required String blobSha,
+    CancelToken? cancel,
+  }) async {
+    final bytes = await _source.blob(repo, blobSha, cancel: cancel);
+    switch (decodeSource(bytes)) {
+      case DecodeFailure(:final problem):
+        return problem;
+      case DecodedText(:final text):
+        await _library.saveSources(repoId, [
+          DownloadedSource(path, blobSha, text),
+        ]);
+        await afterImport?.call(repoId, commitSha);
+        return null;
+    }
   }
 }

@@ -31,8 +31,9 @@ class _Device {
 
   bool get halfOpen => fold == DisplayFeatureState.postureHalfOpened;
 
-  /// Whether lists show the chosen item beside them.
-  bool get split => size.width >= 840 || halfOpen;
+  /// Whether lists show the chosen item beside them: in windows wide and
+  /// tall enough, or divided by a fold.
+  bool get split => (size.width >= 840 && size.height >= 480) || halfOpen;
 }
 
 const _devices = [
@@ -257,9 +258,12 @@ Future<void> _walk(WidgetTester tester, _Device device) async {
       skipOffstage: false,
     );
 
-    // A card flagged beside the list moves to the reported cards ...
+    // A card flagged beside the list is marked as reported there ...
     await _tapKey(tester, 'flag-card');
-    expect(tile, findsNothing);
+    expect(
+      find.byKey(ValueKey('restore-${_cardIdOf(next)}'), skipOffstage: false),
+      findsOneWidget,
+    );
     await _tapInPane(tester, 'filter-flagged');
     expect(tile, findsOneWidget);
     await check('reported cards');
@@ -426,6 +430,8 @@ void main() {
     expect(find.byType(DetailPlaceholder), findsOneWidget);
     expect(find.byKey(ValueKey('project-${sampleMetadata.id}')), findsNothing);
     expect(find.byKey(const ValueKey('project-$sampleRepoId')), findsOneWidget);
+    // The message outlives the pane that asked for the deletion.
+    expect(find.text('${sampleMetadata.name} was deleted.'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tearDownApp(tester, db);
   });

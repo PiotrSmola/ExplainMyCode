@@ -3,7 +3,10 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/layout/list_detail_layout.dart';
 import '../../../l10n/strings.dart';
+import '../../source/domain/source_text.dart';
+import '../application/file_downloader.dart';
 import '../application/providers.dart';
+import '../data/repo_source.dart';
 import '../domain/repo_models.dart';
 import 'file_picker_screen.dart';
 import 'messages.dart';
@@ -18,7 +21,13 @@ import 'project_screen.dart';
 DownloadAction importAction(WidgetRef ref, RepoMetadata metadata) {
   final importer = ref.read(importerProvider);
   final selection = ref.read(selectedProjectProvider.notifier);
-  return (context, browser, files) async {
+  return (
+    context,
+    browser,
+    files, {
+    required cancel,
+    required onProgress,
+  }) async {
     final t = Strings.of(context)!;
     final messenger = ScaffoldMessenger.of(context);
     try {
@@ -26,14 +35,16 @@ DownloadAction importAction(WidgetRef ref, RepoMetadata metadata) {
         metadata: metadata,
         browser: browser,
         files: files,
+        cancel: cancel,
+        onProgress: onProgress,
       );
       final failed = result.outcome.files.where((f) => !f.ok).toList();
       final stopped = result.outcome.stoppedBy;
       if (!context.mounted) return;
       final notes = [
         if (stopped != null) errorText(context, stopped),
-        if (failed.isNotEmpty)
-          t.filesSkipped(failed.map((f) => f.file.path).join(', ')),
+        for (final f in failed)
+          t.filesSkipped('${f.file.path} (${notSavedReason(t, f)})'),
       ];
       if (result.savedCount == 0) {
         messenger.showSnackBar(
@@ -48,13 +59,29 @@ DownloadAction importAction(WidgetRef ref, RepoMetadata metadata) {
         messenger.showSnackBar(SnackBar(content: Text(notes.join('\n'))));
       }
     } on Object catch (error) {
-      if (!context.mounted) return;
+      // A cancelled download needs no message: the user stopped it.
+      if (cancel.isCancelled || !context.mounted) return;
       messenger.showSnackBar(
         SnackBar(content: Text(errorText(context, error))),
       );
     }
   };
 }
+
+/// Short reason why a downloaded file was not stored.
+String notSavedReason(Strings t, DownloadedFile file) => switch (file) {
+  DownloadedFile(problem: final problem?) => decodeProblemText(t, problem),
+  DownloadedFile(error: RepoSourceException(kind: RepoErrorKind.tooLarge)) =>
+    t.skipTooLarge,
+  _ => t.downloadFailed,
+};
+
+String decodeProblemText(Strings t, DecodeProblem problem) => switch (problem) {
+  DecodeProblem.empty => t.decodeEmpty,
+  DecodeProblem.binary => t.decodeBinary,
+  DecodeProblem.lfsPointer => t.decodeLfs,
+  DecodeProblem.encoding => t.decodeEncoding,
+};
 
 /// Opens a saved project from a screen above the tabs. With room for two
 /// panes it appears beside the project list; otherwise on its own screen

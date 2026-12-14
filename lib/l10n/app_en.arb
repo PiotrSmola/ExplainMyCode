@@ -81,9 +81,39 @@
   "suggested": "Suggested",
   "rootDirectory": "Repository root",
   "parentDirectory": "Up one level",
+  "leavePickerTitle": "Leave without downloading?",
+  "leavePickerBody": "{count, plural, =1{The file you chose will not be downloaded.} other{The {count} files you chose will not be downloaded.}}",
+  "@leavePickerBody": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "stay": "Stay",
+  "leave": "Leave",
   "directoryEmpty": "Nothing to show here with the current filters.",
   "fileCount": "{count, plural, =1{1 file} other{{count} files}}",
   "@fileCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "kindCount": "{kind} ({count})",
+  "@kindCount": {
+    "placeholders": {
+      "kind": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "studiedFilesBelow": "{count, plural, =1{1 file to study} other{{count} files to study}}",
+  "@studiedFilesBelow": {
     "placeholders": {
       "count": {
         "type": "int"
@@ -131,6 +161,17 @@
       }
     }
   },
+  "downloadProgress": "{total, plural, =1{Downloaded {done} of 1 file} other{Downloaded {done} of {total} files}}",
+  "@downloadProgress": {
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
   "requestsLeft": "Requests left: {remaining}/{limit}, reset at {time}",
   "@requestsLeft": {
     "placeholders": {
@@ -168,6 +209,7 @@
       }
     }
   },
+  "downloadFailed": "download failed",
   "nothingSaved": "No file could be saved. Choose other files.",
   "projectMissing": "This project no longer exists on this device.",
   "deleteProject": "Delete project and local data",
@@ -180,6 +222,14 @@
     }
   },
   "deleteProjectBody": "Downloaded files, cards, review history, notes and recordings of this project will be removed from this device. This cannot be undone.",
+  "projectDeleted": "{name} was deleted.",
+  "@projectDeleted": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "delete": "Delete",
   "addFiles": "Add files",
   "studyFiles": "Files to study",
@@ -207,6 +257,17 @@
   "fileMissingInVersion": "not in this version",
   "availableOffline": "available offline",
   "notDownloaded": "not downloaded",
+  "fileSetAside": "cannot be studied in this version",
+  "tapToDownloadAgain": "tap to download again",
+  "downloadAgain": "Download again",
+  "fileDownloadedAgain": "{path} is available offline again.",
+  "@fileDownloadedAgain": {
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
   "pinned": "pinned",
   "pinFile": "Pin (keep offline)",
   "unpinFile": "Unpin",
@@ -252,8 +313,12 @@
   "hiddenLine": "hidden line",
   "hiddenCondition": "hidden condition",
   "correctAnswer": "correct answer",
+  "wrongAnswer": "your answer, wrong",
   "selfCheck": "Check your answer",
+  "languageText": "Text",
+  "languageIgnoreRules": "Ignore rules",
   "compareYourAnswer": "Compare it with your own explanation and grade yourself honestly.",
+  "compareYourExplanation": "Compare it with your own explanation.",
   "openOnGitHub": "Open this version on GitHub",
   "cannotOpenLink": "The link could not be opened.",
   "qRecall": "Which line is missing?",
@@ -262,7 +327,7 @@
   "qExplainCode": "What does this fragment do? Think about inputs, result and side effects before you reveal it.",
   "qExplainConfig": "What does this block set up?",
   "qExplainText": "What is this fragment about?",
-  "qSection": "What does the section „{title}” say?",
+  "qSection": "What does the section “{title}” say?",
   "@qSection": {
     "placeholders": {
       "title": {
@@ -288,9 +353,12 @@
   "hintErrors": "Errors are handled. Which ones and how?",
   "hintThrows": "An error can be raised. In which situation?",
   "hintAsync": "Asynchronous work. What does the fragment wait for?",
-  "hintCalls": "It calls {names}. Do you know what they do?",
+  "hintCalls": "{count, plural, =1{It calls {names}. Do you know what it does?} other{It calls {names}. Do you know what they do?}}",
   "@hintCalls": {
     "placeholders": {
+      "count": {
+        "type": "int"
+      },
       "names": {
         "type": "String"
       }
@@ -332,6 +400,17 @@
     }
   },
   "changeLanguage": "Change language",
+  "languageSet": "Language of {path}: {language}.",
+  "@languageSet": {
+    "placeholders": {
+      "language": {
+        "type": "String"
+      },
+      "path": {
+        "type": "String"
+      }
+    }
+  },
   "tabProjects": "Projects",
   "tabStudy": "Study",
   "tabProgress": "Progress",
@@ -376,6 +455,22 @@
   },
   "resumeSession": "Continue",
   "endSession": "End session",
+  "endSessionTitle": "End this session?",
+  "endSessionBody": "Ratings you gave are kept. The remaining cards stay for later.",
+  "unfinishedSessionTitle": "Start a new session?",
+  "unfinishedSessionBody": "You have an unfinished session (card {index} of {total}). Ratings you gave are kept.",
+  "@unfinishedSessionBody": {
+    "placeholders": {
+      "index": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "continueUnfinished": "Continue it",
+  "startNewSession": "Start new",
   "studyProject": "Study this project",
   "cardOf": "Card {index} of {total}",
   "@cardOf": {
@@ -391,10 +486,14 @@
   "skip": "Skip",
   "flagCard": "Report a weak card",
   "cardFlagged": "The card will not appear in sessions any more.",
+  "undo": "Undo",
   "noteTitle": "Your note",
   "noteHint": "Write in your own words. Avoid pasting code.",
   "save": "Save",
   "addNote": "Note",
+  "editNote": "Edit note",
+  "noteSaved": "Note saved.",
+  "noteDeleted": "Note deleted.",
   "gradeAgain": "Again",
   "gradeHard": "Hard",
   "gradeGood": "Know it",
@@ -567,9 +666,12 @@
   "hintValueChanged": "A value changed. What depends on it?",
   "hintErrorHandlingChanged": "Error handling changed. Which failures are handled differently now?",
   "hintReturnChanged": "A returned value changed. Who uses it?",
-  "hintCallsChanged": "New calls: {names}. What do they add?",
+  "hintCallsChanged": "{count, plural, =1{New call: {names}. What does it add?} other{New calls: {names}. What do they add?}}",
   "@hintCallsChanged": {
     "placeholders": {
+      "count": {
+        "type": "int"
+      },
       "names": {
         "type": "String"
       }
@@ -636,6 +738,8 @@
   "answerOutLoud": "Answer out loud as in an interview, then reveal and compare. Recording is optional.",
   "recordAnswer": "Record answer",
   "stopRecording": "Stop",
+  "recordingNow": "Recording",
+  "recordingSaved": "Recording saved.",
   "playRecording": "Play",
   "stopPlayback": "Stop playback",
   "recordingNumber": "Recording {number}",

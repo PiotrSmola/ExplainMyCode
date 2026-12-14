@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/db/database.dart';
 import '../../../core/format.dart';
 import '../../../core/layout/readable_width.dart';
+import '../../../core/widgets/destructive.dart';
 import '../../../l10n/strings.dart';
 import '../../source/domain/language.dart';
 import '../../source/domain/source_text.dart';
@@ -16,10 +17,12 @@ import '../../study/application/providers.dart';
 import '../../study/ui/project_study_panel.dart';
 import 'file_picker_screen.dart';
 import 'import_flow.dart';
+import 'messages.dart';
 import '../../interview/application/providers.dart';
 import '../../changes/ui/changes_screen.dart';
 import '../../structure/ui/import_graph_screen.dart';
 import '../../structure/ui/folder_map_screen.dart';
+import '../../source/ui/language_label.dart';
 
 class ProjectScreen extends ConsumerWidget {
   const ProjectScreen({super.key, required this.repoId});
@@ -102,7 +105,14 @@ class ProjectScreen extends ConsumerWidget {
             Text(t.studyFiles, style: Theme.of(context).textTheme.titleMedium),
             const SizedBox(height: 4),
             if (files.isEmpty) Text(t.noStudyFiles),
-            for (final file in files) _StudyFileTile(repo: repo, file: file),
+            for (final file in files)
+              _StudyFileTile(
+                // A download or language change in progress stays with its
+                // file when the list changes.
+                key: ValueKey(file.path),
+                repo: repo,
+                file: file,
+              ),
           ],
         ),
       ),
@@ -115,6 +125,10 @@ class ProjectScreen extends ConsumerWidget {
     Repository repo,
   ) async {
     final t = Strings.of(context)!;
+    final navigator = Navigator.of(context);
+    // The messenger of the app: a project beside the list has its own, which
+    // closes together with the project.
+    final messenger = ScaffoldMessenger.of(navigator.context);
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -127,6 +141,7 @@ class ProjectScreen extends ConsumerWidget {
           ),
           FilledButton(
             key: const ValueKey('confirm-delete'),
+            style: destructiveButtonStyle(context),
             onPressed: () => Navigator.pop(context, true),
             child: Text(t.delete),
           ),
@@ -134,7 +149,6 @@ class ProjectScreen extends ConsumerWidget {
       ),
     );
     if (confirmed != true || !context.mounted) return;
-    final navigator = Navigator.of(context);
     final library = ref.read(libraryProvider);
     final cleaner = ref.read(recordingCleanerProvider);
     final selection = ref.read(selectedProjectProvider.notifier);
@@ -143,6 +157,9 @@ class ProjectScreen extends ConsumerWidget {
     if (selection.state == repo.repoId) selection.state = null;
     await cleaner(recordings);
     navigator.popUntil((route) => route.isFirst);
+    messenger.showSnackBar(
+      SnackBar(content: Text(t.projectDeleted(repo.name))),
+    );
   }
 }
 
@@ -218,15 +235,72 @@ class _ProjectHeader extends ConsumerWidget {
   }
 }
 
-class _StudyFileTile extends ConsumerWidget {
-  const _StudyFileTile({required this.repo, required this.file});
+class _StudyFileTile extends ConsumerStatefulWidget {
+  const _StudyFileTile({super.key, required this.repo, required this.file});
 
   final Repository repo;
   final StudyFileView file;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_StudyFileTile> createState() => _StudyFileTileState();
+}
+
+class _StudyFileTileState extends ConsumerState<_StudyFileTile> {
+  bool _downloading = false;
+
+  /// Cards are made again after the language of the file changed.
+  bool _syncing = false;
+
+  /// Text removed by the offline data limit can be downloaded again.
+  bool get _evicted {
+    final file = widget.file;
+    return file.blobSha != null && !file.available && !file.setAside;
+  }
+
+  Future<void> _downloadAgain() async {
     final t = Strings.of(context)!;
+    final messenger = ScaffoldMessenger.of(context);
+    final importer = ref.read(importerProvider);
+    final repo = widget.repo;
+    final file = widget.file;
+    final commit = repo.activeCommit;
+    if (commit == null || _downloading) return;
+    setState(() => _downloading = true);
+    try {
+      final problem = await importer.restoreFile(
+        repoId: repo.repoId,
+        repo: metadataFromRow(repo).repoRef,
+        commitSha: commit,
+        path: file.path,
+        blobSha: file.blobSha!,
+      );
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            problem == null
+                ? t.fileDownloadedAgain(file.path)
+                : t.filesSkipped(
+                    '${file.path} (${decodeProblemText(t, problem)})',
+                  ),
+          ),
+        ),
+      );
+    } on Object catch (error) {
+      if (mounted) {
+        messenger.showSnackBar(
+          SnackBar(content: Text(errorText(context, error))),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _downloading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Strings.of(context)!;
+    final repo = widget.repo;
+    final file = widget.file;
     final locale = Localizations.localeOf(context).toLanguageTag();
     final language = file.languageOverride != null
         ? languageById(file.languageOverride!)
@@ -235,31 +309,50 @@ class _StudyFileTile extends ConsumerWidget {
         ? t.fileMissingInVersion
         : file.available
         ? t.availableOffline
+        : file.setAside
+        ? t.fileSetAside
         : t.notDownloaded;
     return ListTile(
       contentPadding: EdgeInsets.zero,
-      leading: Icon(
-        file.available ? Icons.offline_pin_outlined : Icons.cloud_off_outlined,
-        semanticLabel: status,
-      ),
+      // The status is in the subtitle; the icon only shows it.
+      leading: _downloading || _syncing
+          ? const SizedBox.square(
+              dimension: 24,
+              child: Padding(
+                padding: EdgeInsets.all(2),
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+            )
+          : Icon(
+              file.available
+                  ? Icons.offline_pin_outlined
+                  : _evicted
+                  ? Icons.cloud_download_outlined
+                  : Icons.cloud_off_outlined,
+            ),
       title: Text(file.path),
       subtitle: Text(
         [
-          language.label,
+          languageLabel(t, language),
           if (file.size != null) formatBytes(file.size!, locale),
           status,
+          if (_evicted) t.tapToDownloadAgain,
           if (file.pinned) t.pinned,
         ].join(' • '),
       ),
-      onTap: !file.available
-          ? null
-          : () => openStudyFile(context, ref, repo, file.path),
+      onTap: file.available
+          ? () => openStudyFile(context, ref, repo, file.path)
+          : _evicted && !_downloading
+          ? _downloadAgain
+          : null,
       trailing: PopupMenuButton<String>(
         tooltip: t.moreActions,
         onSelected: (value) async {
           final library = ref.read(libraryProvider);
           final cards = ref.read(cardRepositoryProvider);
           switch (value) {
+            case 'download':
+              await _downloadAgain();
             case 'pin':
               await library.setPinned(repo.repoId, file.path, !file.pinned);
             case 'remove':
@@ -274,27 +367,54 @@ class _StudyFileTile extends ConsumerWidget {
                     SimpleDialogOption(
                       onPressed: () => Navigator.pop(context, ''),
                       child: Text(
-                        t.detectAutomatically(detectLanguage(file.path).label),
+                        t.detectAutomatically(
+                          languageLabel(t, detectLanguage(file.path)),
+                        ),
                       ),
                     ),
                     for (final l in languages)
                       SimpleDialogOption(
                         onPressed: () => Navigator.pop(context, l.id),
-                        child: Text(l.label),
+                        child: Text(languageLabel(t, l)),
                       ),
                   ],
                 ),
               );
-              if (chosen == null) return;
-              await library.setLanguageOverride(
-                repo.repoId,
-                file.path,
-                chosen.isEmpty ? null : chosen,
+              if (chosen == null || !context.mounted) return;
+              final messenger = ScaffoldMessenger.of(context);
+              final label = languageLabel(
+                t,
+                chosen.isEmpty
+                    ? detectLanguage(file.path)
+                    : languageById(chosen),
               );
-              await cards.syncProject(repo.repoId);
+              setState(() => _syncing = true);
+              try {
+                await library.setLanguageOverride(
+                  repo.repoId,
+                  file.path,
+                  chosen.isEmpty ? null : chosen,
+                );
+                await cards.syncProject(repo.repoId);
+                messenger.showSnackBar(
+                  SnackBar(content: Text(t.languageSet(label, file.path))),
+                );
+              } on Object {
+                messenger.showSnackBar(
+                  SnackBar(content: Text(t.errorUnexpected)),
+                );
+              } finally {
+                if (mounted) setState(() => _syncing = false);
+              }
           }
         },
         itemBuilder: (context) => [
+          if (_evicted)
+            PopupMenuItem(
+              value: 'download',
+              enabled: !_downloading,
+              child: Text(t.downloadAgain),
+            ),
           PopupMenuItem(
             value: 'pin',
             child: Text(file.pinned ? t.unpinFile : t.pinFile),

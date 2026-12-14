@@ -10,6 +10,7 @@ import '../domain/repo_ref.dart';
 import 'file_picker_screen.dart';
 import 'import_flow.dart';
 import 'messages.dart';
+import '../../../core/widgets/info_label.dart';
 
 /// Shows metadata of a repository before anything else is downloaded.
 class RepoPreviewScreen extends ConsumerWidget {
@@ -109,28 +110,19 @@ class MetadataCard extends StatelessWidget {
             ],
             const SizedBox(height: 12),
             Wrap(
-              spacing: 8,
+              spacing: 16,
               runSpacing: 8,
               children: [
-                Chip(
-                  avatar: const Icon(Icons.account_tree_outlined, size: 18),
-                  label: Text(t.defaultBranch(metadata.defaultBranch)),
+                InfoLabel(
+                  icon: Icons.account_tree_outlined,
+                  text: t.defaultBranch(metadata.defaultBranch),
                 ),
                 if (metadata.language != null)
-                  Chip(
-                    avatar: const Icon(Icons.code, size: 18),
-                    label: Text(metadata.language!),
-                  ),
+                  InfoLabel(icon: Icons.code, text: metadata.language!),
                 if (metadata.archived)
-                  Chip(
-                    avatar: const Icon(Icons.archive_outlined, size: 18),
-                    label: Text(t.archived),
-                  ),
+                  InfoLabel(icon: Icons.archive_outlined, text: t.archived),
                 if (metadata.fork)
-                  Chip(
-                    avatar: const Icon(Icons.call_split, size: 18),
-                    label: Text(t.fork),
-                  ),
+                  InfoLabel(icon: Icons.call_split, text: t.fork),
               ],
             ),
             const SizedBox(height: 12),

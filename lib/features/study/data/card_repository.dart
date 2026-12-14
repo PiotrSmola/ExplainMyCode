@@ -257,6 +257,13 @@ class CardRepository {
     required bool archiveMissing,
   }) {
     final now = clock.now().toUtc();
+    // Identical code in one file gives the same card id: one card is stored
+    // and counted.
+    final seen = <String>{};
+    final unique = [
+      for (final d in drafts)
+        if (seen.add(d.cardId)) d,
+    ];
     return db.transaction(() async {
       final existing = await (db.select(
         db.cards,
@@ -265,10 +272,10 @@ class CardRepository {
       var added = 0;
       // Cards are written in batches: a few round trips instead of one per
       // card, and the UI isolate can draw a frame between the batches.
-      for (var i = 0; i < drafts.length; i += _cardsPerBatch) {
+      for (var i = 0; i < unique.length; i += _cardsPerBatch) {
         final writes = <void Function(Batch)>[];
-        final end = math.min(i + _cardsPerBatch, drafts.length);
-        for (final d in drafts.sublist(i, end)) {
+        final end = math.min(i + _cardsPerBatch, unique.length);
+        for (final d in unique.sublist(i, end)) {
           final old = byId.remove(d.cardId);
           final payload = d.payload.toJson();
           if (old == null) {
@@ -347,7 +354,7 @@ class CardRepository {
       }
       return CardSyncResult(
         added: added,
-        kept: drafts.length - added,
+        kept: unique.length - added,
         archived: archive.length,
       );
     });

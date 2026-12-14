@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -7,6 +9,7 @@ import '../../../app/theme.dart';
 import '../../../core/layout/readable_width.dart';
 import '../../../l10n/strings.dart';
 import '../../study/ui/card_view.dart' show codeScaleProvider, codeWrapProvider;
+import '../domain/tabs.dart';
 
 /// Fewest and most lines a selection may have to become cards.
 const _minSelectedLines = 2;
@@ -65,7 +68,7 @@ class _SourceViewerScreenState extends ConsumerState<SourceViewerScreen> {
   /// Length of the longest line, for the width of unwrapped code.
   late final int _longest = widget.lines.fold<int>(
     0,
-    (m, l) => l.length > m ? l.length : m,
+    (m, l) => math.max(m, expandedLength(l)),
   );
 
   /// Lets a drag find the line under the finger.
@@ -244,7 +247,7 @@ class _SourceViewerScreenState extends ConsumerState<SourceViewerScreen> {
       final range = _selection ?? widget.highlight;
       final highlighted =
           range != null && number >= range.$1 && number <= range.$2;
-      final text = widget.lines[index];
+      final text = expandTabs(widget.lines[index]);
       Widget row = Container(
         color: highlighted ? scheme.tertiaryContainer : null,
         padding: const EdgeInsets.symmetric(horizontal: 8),

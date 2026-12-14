@@ -31,18 +31,23 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
 
   Future<void> _export({required bool json}) async {
     final t = Strings.of(context)!;
+    final exports = ref.read(exportRepositoryProvider);
+    final saver = ref.read(documentSaverProvider);
     setState(() => _busy = true);
-    final data = await ref.read(exportRepositoryProvider).collect(_options);
-    final day = data.exportedAtUtc.toIso8601String().substring(0, 10);
-    final result = await ref
-        .read(documentSaverProvider)
-        .save(
-          fileName: 'explainmycode-notes-$day.${json ? 'json' : 'md'}',
-          mimeType: json ? 'application/json' : 'text/markdown',
-          text: json
-              ? data.toJsonText()
-              : exportMarkdown(data, markdownLabels(t)),
-        );
+    SaveResult result;
+    try {
+      final data = await exports.collect(_options);
+      final day = data.exportedAtUtc.toIso8601String().substring(0, 10);
+      result = await saver.save(
+        fileName: 'explainmycode-notes-$day.${json ? 'json' : 'md'}',
+        mimeType: json ? 'application/json' : 'text/markdown',
+        text: json
+            ? data.toJsonText()
+            : exportMarkdown(data, markdownLabels(t)),
+      );
+    } on Object {
+      result = SaveResult.failed;
+    }
     if (!mounted) return;
     setState(() => _busy = false);
     final message = switch (result) {

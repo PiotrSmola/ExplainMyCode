@@ -11,6 +11,10 @@ class FakeAudioRecorder implements AudioRecorder {
   String? recordingPath;
   String? playing;
   int permissionRequests = 0;
+
+  /// When set, the permission prompt stays open until [releasePermission].
+  bool holdPermission = false;
+  Completer<void>? _prompt;
   final _events = StreamController<AudioEvent>.broadcast();
 
   @override
@@ -24,9 +28,16 @@ class FakeAudioRecorder implements AudioRecorder {
   @override
   Future<bool> requestPermission() async {
     permissionRequests++;
+    if (holdPermission) {
+      final prompt = _prompt = Completer<void>();
+      await prompt.future;
+    }
     permission = grantOnRequest;
     return permission;
   }
+
+  /// Answers the permission prompt held open by [holdPermission].
+  void releasePermission() => _prompt?.complete();
 
   @override
   Future<void> start(String path, {Duration max = maxRecording}) async {

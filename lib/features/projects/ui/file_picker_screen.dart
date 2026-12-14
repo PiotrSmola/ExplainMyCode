@@ -9,21 +9,24 @@ import '../../source/domain/file_filter.dart';
 import '../../source/domain/language.dart';
 import '../application/providers.dart';
 import '../application/tree_browser.dart';
-import '../data/repo_source.dart';
 import '../domain/repo_models.dart';
 import '../domain/repo_ref.dart';
 import 'messages.dart';
 import 'repo_preview_screen.dart';
+import '../../source/ui/language_label.dart';
 
 /// How many files are downloaded in one go at the start.
 const maxFilesPerDownload = 3;
 
 /// Called with the chosen files once the user confirms the download.
+/// [cancel] stops the download; [onProgress] follows the stored files.
 typedef DownloadAction = Future<void> Function(
   BuildContext context,
   TreeBrowser browser,
-  List<FileInfo> files,
-);
+  List<FileInfo> files, {
+  required CancelToken cancel,
+  required void Function(int done, int total) onProgress,
+});
 
 /// Lists files of the latest commit and lets the user pick a few of them.
 class FilePickerScreen extends ConsumerStatefulWidget {
@@ -62,11 +65,22 @@ class _FilePickerScreenState extends ConsumerState<FilePickerScreen> {
   bool _empty = false;
   bool _loadingDir = false;
   String _dir = '';
+
+  /// Folder the picker opened with. Back goes up one level until here.
+  String _home = '';
+
+  /// The user changed the selection, so leaving asks first.
+  bool _touched = false;
   List<TreeEntry> _entries = const [];
   final _selected = <String, FileInfo>{};
   List<FileInfo> _suggested = const [];
   final _shownGroups = <DirectoryGroup>{};
-  bool _busy = false;
+
+  /// Stops the running download; null when nothing is downloaded.
+  CancelToken? _downloading;
+  (int, int)? _progress;
+
+  bool get _busy => _downloading != null;
 
   @override
   void initState() {
@@ -77,6 +91,7 @@ class _FilePickerScreenState extends ConsumerState<FilePickerScreen> {
   @override
   void dispose() {
     _cancel.cancel();
+    _downloading?.cancel();
     super.dispose();
   }
 
@@ -87,6 +102,7 @@ class _FilePickerScreenState extends ConsumerState<FilePickerScreen> {
       _empty = false;
     });
     final source = ref.read(repoSourceProvider);
+    final browsers = ref.read(treeBrowsersProvider);
     try {
       final head =
           widget.head ??
@@ -100,8 +116,7 @@ class _FilePickerScreenState extends ConsumerState<FilePickerScreen> {
         setState(() => _empty = true);
         return;
       }
-      final browser = TreeBrowser(source, widget.repo, head);
-      await browser.load(cancel: _cancel);
+      final browser = await browsers.open(widget.repo, head, cancel: _cancel);
       final entries = await browser.list('', cancel: _cancel);
       if (!mounted) return;
       final suggested = suggestFiles(
@@ -121,7 +136,8 @@ class _FilePickerScreenState extends ConsumerState<FilePickerScreen> {
       final wanted = widget.preselect;
       if (wanted != null) {
         final slash = wanted.lastIndexOf('/');
-        await _open(slash < 0 ? '' : wanted.substring(0, slash));
+        _home = slash < 0 ? '' : wanted.substring(0, slash);
+        await _open(_home);
         if (!mounted) return;
         final match = browser.classifiedFiles().where((f) => f.path == wanted);
         setState(() {
@@ -156,6 +172,7 @@ class _FilePickerScreenState extends ConsumerState<FilePickerScreen> {
   void _toggle(FileInfo file) {
     final t = Strings.of(context)!;
     setState(() {
+      _touched = true;
       if (_selected.remove(file.path) != null) return;
       if (_selected.length >= maxFilesPerDownload) {
         ScaffoldMessenger.of(context)
@@ -170,12 +187,76 @@ class _FilePickerScreenState extends ConsumerState<FilePickerScreen> {
   }
 
   Future<void> _download() async {
-    setState(() => _busy = true);
+    final files = _selected.values.toList();
+    final cancel = CancelToken();
+    setState(() {
+      _downloading = cancel;
+      _progress = (0, files.length);
+    });
     try {
-      await widget.onDownload(context, _browser!, _selected.values.toList());
+      await widget.onDownload(
+        context,
+        _browser!,
+        files,
+        cancel: cancel,
+        onProgress: (done, total) {
+          if (mounted) setState(() => _progress = (done, total));
+        },
+      );
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) {
+        setState(() {
+          _downloading = null;
+          _progress = null;
+        });
+      }
     }
+  }
+
+  void _cancelDownload() {
+    final cancel = _downloading;
+    if (cancel == null || cancel.isCancelled) return;
+    setState(cancel.cancel);
+  }
+
+  bool get _belowHome => _dir.isNotEmpty && _dir != _home;
+
+  bool get _asksToLeave => _touched && _selected.isNotEmpty;
+
+  /// Back stops a download, then goes up one folder at a time, and asks
+  /// before chosen files are left behind.
+  void _back() {
+    if (_busy) {
+      _cancelDownload();
+    } else if (_belowHome) {
+      if (!_loadingDir) _open(_parent(_dir));
+    } else {
+      _confirmLeave();
+    }
+  }
+
+  Future<void> _confirmLeave() async {
+    final t = Strings.of(context)!;
+    final leave = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(t.leavePickerTitle),
+        content: Text(t.leavePickerBody(_selected.length)),
+        actions: [
+          TextButton(
+            key: const ValueKey('stay-in-picker'),
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(t.stay),
+          ),
+          TextButton(
+            key: const ValueKey('leave-picker'),
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(t.leave),
+          ),
+        ],
+      ),
+    );
+    if (leave == true && mounted) Navigator.of(context).pop();
   }
 
   @override
@@ -205,7 +286,10 @@ class _FilePickerScreenState extends ConsumerState<FilePickerScreen> {
     }
 
     return PopScope(
-      canPop: !_busy,
+      canPop: !_busy && !_belowHome && !_asksToLeave,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _back();
+      },
       child: Scaffold(
         appBar: AppBar(
           title: Text(t.chooseFiles),
@@ -227,9 +311,12 @@ class _FilePickerScreenState extends ConsumerState<FilePickerScreen> {
             ? null
             : _DownloadBar(
                 count: _selected.length,
-                busy: _busy,
+                progress: _progress,
                 rateLimit: ref.read(repoSourceProvider).rateLimit,
                 onPressed: _selected.isEmpty || _busy ? null : _download,
+                onCancel: _downloading?.isCancelled ?? true
+                    ? null
+                    : _cancelDownload,
               ),
       ),
     );
@@ -261,6 +348,9 @@ class _FilePickerScreenState extends ConsumerState<FilePickerScreen> {
     final textFiles = browser.classifiedFiles().where((f) => f.selectable);
 
     return ListView(
+      // Every folder starts at the top; going back up returns to the place
+      // in the parent folder.
+      key: PageStorageKey<String>('folder-$_dir'),
       padding: const EdgeInsets.only(bottom: 24),
       children: [
         if (!browser.complete)
@@ -302,11 +392,7 @@ class _FilePickerScreenState extends ConsumerState<FilePickerScreen> {
           ListTile(
             leading: const Icon(Icons.arrow_upward),
             title: Text(t.parentDirectory),
-            onTap: () => _open(
-              _dir.contains('/')
-                  ? _dir.substring(0, _dir.lastIndexOf('/'))
-                  : '',
-            ),
+            onTap: () => _open(_parent(_dir)),
           ),
         if (_loadingDir) const LinearProgressIndicator(),
         for (final d in dirs)
@@ -334,7 +420,7 @@ class _FilePickerScreenState extends ConsumerState<FilePickerScreen> {
     final locale = Localizations.localeOf(context).toLanguageTag();
     final stored = widget.alreadyDownloaded.contains(f.path);
     final details = [
-      f.language.label,
+      languageLabel(t, f.language),
       if (f.entry.size != null) formatBytes(f.size, locale),
       if (f.skip != null) _skipLabel(t, f.skip!),
       if (stored) t.alreadyStored,
@@ -370,15 +456,19 @@ class _SectionTitle extends StatelessWidget {
 class _DownloadBar extends StatelessWidget {
   const _DownloadBar({
     required this.count,
-    required this.busy,
+    required this.progress,
     required this.rateLimit,
     required this.onPressed,
+    required this.onCancel,
   });
 
   final int count;
-  final bool busy;
+
+  /// Stored and chosen files while a download runs.
+  final (int, int)? progress;
   final RateLimitStatus? rateLimit;
   final VoidCallback? onPressed;
+  final VoidCallback? onCancel;
 
   @override
   Widget build(BuildContext context) {
@@ -397,7 +487,14 @@ class _DownloadBar extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(t.selectedCount(count, maxFilesPerDownload)),
+                    if (progress case (final done, final total)) ...[
+                      Text(t.downloadProgress(done, total)),
+                      const SizedBox(height: 6),
+                      LinearProgressIndicator(
+                        value: total == 0 ? null : done / total,
+                      ),
+                    ] else
+                      Text(t.selectedCount(count, maxFilesPerDownload)),
                     if (limit != null)
                       Text(
                         t.requestsLeft(
@@ -411,17 +508,19 @@ class _DownloadBar extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 12),
-              FilledButton.icon(
-                key: const ValueKey('download'),
-                onPressed: onPressed,
-                icon: busy
-                    ? const SizedBox.square(
-                        dimension: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.download),
-                label: Text(t.downloadFiles(count)),
-              ),
+              if (progress != null)
+                OutlinedButton(
+                  key: const ValueKey('cancel-download'),
+                  onPressed: onCancel,
+                  child: Text(t.cancel),
+                )
+              else
+                FilledButton.icon(
+                  key: const ValueKey('download'),
+                  onPressed: onPressed,
+                  icon: const Icon(Icons.download),
+                  label: Text(t.downloadFiles(count)),
+                ),
             ],
           ),
         ),
@@ -429,6 +528,9 @@ class _DownloadBar extends StatelessWidget {
     );
   }
 }
+
+String _parent(String dir) =>
+    dir.contains('/') ? dir.substring(0, dir.lastIndexOf('/')) : '';
 
 IconData _categoryIcon(FileCategory category) => switch (category) {
   FileCategory.code => Icons.code,
@@ -454,11 +556,4 @@ String _skipLabel(Strings t, SkipReason reason) => switch (reason) {
   SkipReason.generated => t.skipGenerated,
   SkipReason.tooLarge => t.skipTooLarge,
   SkipReason.empty => t.skipEmpty,
-};
-
-/// Error text for a single file whose content cannot be studied.
-String fileProblemText(Strings t, Object problem) => switch (problem) {
-  RepoSourceException(kind: RepoErrorKind.tooLarge) => t.skipTooLarge,
-  RepoSourceException() => t.errorUnexpected,
-  _ => t.errorUnexpected,
 };

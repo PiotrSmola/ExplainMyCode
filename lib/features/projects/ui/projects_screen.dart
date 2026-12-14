@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../../../core/layout/list_detail_layout.dart';
+import '../../../core/opening.dart';
 import '../../../core/layout/readable_width.dart';
 import '../../../l10n/strings.dart';
 import '../../demo/sample_project.dart';
@@ -59,7 +62,9 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
               key: const ValueKey('try-example'),
               icon: const Icon(Icons.school_outlined),
               label: Text(t.tryExample),
-              onPressed: () => openSampleProject(context, ref, open: _open),
+              onPressed: ref.watch(openingProvider)
+                  ? null
+                  : () => openSampleProject(context, ref, open: _open),
             ),
           ],
         ),
@@ -254,17 +259,20 @@ Future<void> openSampleProject(
   BuildContext context,
   WidgetRef ref, {
   ValueChanged<int>? open,
-}) async {
+}) {
   final navigator = Navigator.of(context);
-  final id = await installSampleProject(
-    ref.read(libraryProvider),
-    ref.read(cardRepositoryProvider),
-  );
-  if (open != null) {
-    open(id);
-    return;
-  }
-  await navigator.push(
-    MaterialPageRoute<void>(builder: (_) => ProjectScreen(repoId: id)),
-  );
+  final library = ref.read(libraryProvider);
+  final cards = ref.read(cardRepositoryProvider);
+  return ref.read(openingProvider.notifier).run(() async {
+    final id = await installSampleProject(library, cards);
+    if (open != null) {
+      open(id);
+      return;
+    }
+    unawaited(
+      navigator.push(
+        MaterialPageRoute<void>(builder: (_) => ProjectScreen(repoId: id)),
+      ),
+    );
+  });
 }
