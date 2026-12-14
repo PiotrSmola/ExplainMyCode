@@ -1,47 +1,198 @@
+<p align="center"><img src="docs/assets/logo.png" alt="ExplainMyCode logo" width="112"></p>
+
 # ExplainMyCode
 
-Study the code of any public GitHub repository on your Android phone. Paste a link, pick the files you want to understand and the app turns them into short exercises with spaced repetition. Cards are made on the phone from the text alone and work offline once the files are downloaded.
+Study the code of any public GitHub repository on your Android phone. Paste a link, pick the files you
+want to understand and the app turns them into short exercises with spaced repetition. Cards are made on
+the phone from the text alone and work offline once the files are downloaded. Polish and English, no
+account, no ads, no analytics.
 
-No APK has been published yet.
+**No APK has been published yet.** The beta is being tried on phones first. Until a release is out you can
+build the app yourself, see [Quick start](#quick-start).
 
-<p>
-  <img src="docs/screenshots/project.png" width="200" alt="Project with its study files and cards">
-  <img src="docs/screenshots/explain-card.png" width="200" alt="A card asking what a function does, with self-check hints">
-  <img src="docs/screenshots/locate-card.png" width="200" alt="A card asking which part of the file contains a line">
-  <img src="docs/screenshots/progress.png" width="200" alt="Progress with reviews planned for the next days">
-</p>
+<p align="center"><img src="docs/screenshots/en_04_answer.png" alt="A card asking what a fragment does, with hints to check the answer and four grades" width="300"></p>
 
 ## Features
 
-- Any public repository on github.com, read anonymously through the public REST API: no login, no token, no allow list.
-- File picker with suggestions; binary, generated, very large and secret-looking files are skipped with a reason.
-- Card types: recall a hidden line, name a condition, explain a function before seeing its body, find where a line belongs, summarize a documentation section, cards about what changed between versions, and your own line ranges.
-- Spaced repetition: again in 10 minutes, hard tomorrow, then 3, 7, 14 and 30 days. Sessions survive closing the app.
-- Folder map and a graph of imports between stored files, found by text rules for common languages.
-- Updates: check for a newer commit, compare versions on the phone, keep the schedule of unchanged cards.
-- Interview practice with an optional spoken answer that stays on the phone.
-- Search, filters, reported cards, progress and streak, export of your own notes and grades without code.
-- Polish and English, light and dark theme, adjustable code size, screen reader labels, large text.
+- **Any public repository** – paste a github.com link. The app reads it anonymously through the public
+  GitHub REST API: no login, no token, no allow list.
+- **File picker** – suggestions from different folders; binary, generated, very large and secret-looking
+  files are skipped with a reason. Only the files you pick are downloaded, all from the same commit.
+- **Cards** – recall a hidden line, name the condition, explain a fragment before you see it, find where a
+  line belongs, summarize a documentation section, say what changed between versions, or turn your own
+  range of lines into a card.
+- **Spaced repetition** – grade yourself: again in 10 minutes, hard tomorrow, then 3, 7, 14 and 30 days.
+  Sessions continue after closing the app.
+- **Folder map and imports** – files, sizes and languages per folder, and a graph of imports between stored
+  files, found by text rules for Dart, JavaScript, TypeScript, Python, C, C++, Rust, Ruby, PHP and
+  Markdown links (Go, Java, Kotlin and C# show package names only).
+- **Updates** – check for a newer commit, download only the changed files, compare versions on the phone
+  and get cards about the changes. Unchanged cards keep their schedule.
+- **Interview practice** – open questions with an optional spoken answer of up to 90 seconds that you can
+  replay or delete.
+- **Browse and track** – search and filter cards, restore reported ones, see your progress, streak and the
+  reviews planned for the next 7 days.
+- **Export** – your own notes and grades as Markdown or JSON, saved where you choose, never with code.
+- **Look and feel** – light, dark and system themes; system, Polish or English language; code size and
+  wrapping; screen reader labels and large text; layouts for phones in portrait and landscape, foldables
+  and tablets (a side rail on wider screens; list and details side by side on a tablet in landscape or a
+  half-open foldable, split at the hinge).
 
-## Privacy and limits
+## Architecture highlights
 
-- Downloaded code is never executed; READMEs are shown as plain text. Requests go only to api.github.com and only when you start them.
-- No account, analytics or ads. Notes, grades and recordings stay on the device until you export or delete them.
-- Fragments are found by heuristics, not a compiler, so some cards are weak; report them to hide them.
-- GitHub allows about 60 anonymous requests per hour from one network. Stored cards keep working when the limit is reached.
-- Android 7.0 or newer.
+- **Feature-first layers** – each feature in `lib/features` keeps `domain` (plain models and rules), `data`
+  (drift and network repositories), `application` (Riverpod providers and use cases) and `ui`; `lib/core`
+  holds shared infrastructure and never imports features.
+- **Read-only, anonymous network layer** – one `HttpTransport` on `dart:io`: GET only, only
+  `https://api.github.com`, no `Authorization` header or cookies, redirects only within that host, ETags,
+  merged duplicate requests, cancel and timeouts, size limits (8 MiB tree, 100,000 entries, 256 KiB per
+  file) and rate limits with the time to retry.
+- **Pinned versions** – a project points at one commit and tree. An update switches the active version only
+  when every changed file is stored; otherwise it stays partial and can be retried.
+- **Heuristic card generator** – language-agnostic rules (bracket matching that skips strings and comments,
+  indentation, Markdown headings, config sections) instead of a compiler. A card's ID is a hash of its
+  repository, path, type and fragment, so moved but unchanged code keeps its schedule.
+- **SQLite via drift** – projects, versions, sources by blob SHA, cards, reviews, sessions, notes and
+  recordings in one schema. A session's queue is saved after every answer.
+- **Heavy work off the UI thread** – big trees, long diffs and cards for large files are computed in
+  background isolates.
+- **Small Kotlin bridges** – recording and playback (`MediaRecorder`, `MediaPlayer`), saving exports through
+  the Storage Access Framework without a storage permission, and opening links only on `github.com`.
+- **Downloaded code is data** – it is never executed. READMEs are shown as plain text, without HTML, remote
+  images or a WebView.
 
-## Status
+## Tech stack
 
-Beta. Checked with unit and widget tests, accessibility checks (tap targets, labels, contrast, 200% text) and release builds. Not yet tried on a physical phone. Details in the [release notes](docs/release-notes.md).
+| Area | Technologies |
+|---|---|
+| App | Flutter 3.50, Dart 3.14, Material 3 (`material_ui`) |
+| State | Riverpod 2 |
+| Storage | SQLite via drift, `sqlite3_flutter_libs`, `path_provider` |
+| Network | `dart:io` `HttpClient`, public GitHub REST API |
+| Platform | Kotlin channels for audio, saving files and opening links |
+| Languages | `flutter_localizations`, `intl`, ARB files (PL, EN) |
+| Quality | `flutter_test` (unit, widget, accessibility, layout and screenshot tests), `flutter analyze`, GitHub Actions |
 
-## Build
+## What has been tested
 
-Use Flutter 3.50.1, Dart 3.14 and JDK 21 with the Android SDK.
+- **Automated** – 352 unit and widget tests: the GitHub client against a fake transport, card
+  generation, the scheduler, sessions, updates and exports; Flutter's accessibility guidelines (48 dp
+  targets, labels, contrast) in light and dark mode and with 200% text; layouts at eight window sizes, from
+  a 344 dp Galaxy Z Fold cover screen to a 1280 dp tablet, with and without a hinge.
+- **By hand** – 30 generated cards from Python, JavaScript and Go projects were rated, 29 of them useful.
+  The app was also built for Linux and clicked through twice in windows sized like phones, a Galaxy Z Fold
+  and tablets, in both themes and languages and with large text, against a local stand-in for the GitHub
+  API built from public repositories. The first pass found 33 problems with tapping, layout and wording.
+  The second found 26 of them fixed, six fixed only in part or not at all, and two new ones; these were
+  fixed afterwards, apart from two cosmetic points left as they are. One more is listed under Limits.
+- **Not yet on real hardware** – no physical phone, foldable or tablet has run this build. Recording and
+  playback, the system file picker and updating an installed beta are the parts most likely to need fixes.
 
-    bash tool/check.sh
-    flutter build apk --release --no-pub
+## Install the beta
 
-Signed betas are built with `tool/package.sh` and your own key, see the build guide.
+There is no published release yet. When there is one, it will be on
+[Releases](https://github.com/PiotrSmola/ExplainMyCode/releases) as `explain-my-code-v….apk` with a
+`.sha256` checksum next to it.
+
+1. Download the APK and compare its SHA-256 checksum with the published one.
+2. Open the file on the phone. If Android asks, allow installing apps from this source (the browser or the
+   file manager you used).
+3. Start ExplainMyCode and try the built-in example, which works offline.
+
+Android 7.0 or newer is required. A beta may be signed with a different key than the next one. If an update
+refuses to install, uninstalling removes your projects and progress; the export keeps a copy of your notes and
+grades, but it cannot be imported back yet.
+
+## Contributing
+
+Scope lives in [docs/PLAN.md](docs/PLAN.md), the technical design in [docs/REALIZACJA.md](docs/REALIZACJA.md)
+and the commands in [docs/WARSZTAT.md](docs/WARSZTAT.md) (all in Polish).
+
+## Prerequisites
+
+- Flutter 3.50.1 (Dart 3.14)
+- Android SDK with platform 36, Java 21
+
+## Quick start
+
+```bash
+git clone https://github.com/PiotrSmola/ExplainMyCode.git
+cd ExplainMyCode
+flutter pub get
+flutter gen-l10n
+dart run build_runner build
+flutter run
+```
+
+## Development commands
+
+```bash
+# quality gate (runs in CI on every pull request): locked dependencies, generated code,
+# formatting, analysis and all tests
+bash tool/check.sh
+
+# screenshots (EN/PL, dark, 200% text, landscape, Galaxy Z Fold, tablet) in build/screenshots
+SCREENSHOTS=1 flutter test test/screenshots
+
+# release APK, signed with the debug key unless APP_KEYSTORE is set
+flutter build apk --release --no-pub
+```
+
+## Releases
+
+Betas are built locally with `tool/package.sh` and your own keystore (`APP_KEYSTORE`, `APP_KEY_PASSWORD`,
+alias `beta`). The script runs the quality gate, builds the APK, checks the signing certificate, the version
+and the checksum, and copies the APK with its `.sha256` file to `artifacts/`. It never pushes or publishes
+anything: the GitHub pre-release is created by hand, as described in the build guide. Keystores and
+passwords are never committed.
+
+## Privacy
+
+- Requests go only to `api.github.com`, and only when you add a repository, download files or check for an
+  update. They carry no account, token or cookies.
+- No analytics, ads or crash reporting service. Android backup is turned off. Notes, grades and recordings
+  stay in the app's private storage until you export or delete them.
+- The microphone is used only after you tap Record. Recordings are never uploaded or transcribed.
+- Code belongs to its authors. Each project shows the repository's license; check it before reusing code.
+
+## Limits
+
+- Fragments are found by text rules, not a compiler, so some cards are weak. Report a card to hide it.
+- GitHub allows about 60 anonymous requests per hour from one network. When the limit is reached the app
+  says when to try again, and stored cards keep working.
+- GitHub does not count a request whose answer has not changed, but the app remembers those answers only
+  while it runs, so the first check after a restart is counted again.
+- Files over 256 KiB are skipped. Repositories whose file list is too large are browsed folder by folder.
+- Only public repositories on github.com: no private repositories, other hosts or ZIP import.
+
+## Screenshots
+
+| Add a repository | Project | Card |
+|---|---|---|
+| ![Add a repository](docs/screenshots/en_01_add_repository.png) | ![Project](docs/screenshots/en_02_project.png) | ![Card](docs/screenshots/en_03_question.png) |
+
+| Find in file | Session summary | Cards |
+|---|---|---|
+| ![Find in file](docs/screenshots/en_05_find_in_file.png) | ![Session summary](docs/screenshots/en_06_summary.png) | ![Cards](docs/screenshots/en_07_cards.png) |
+
+| Folder map | Progress | Settings |
+|---|---|---|
+| ![Folder map](docs/screenshots/en_08_folder_map.png) | ![Progress](docs/screenshots/en_09_progress.png) | ![Settings](docs/screenshots/en_10_settings.png) |
+
+| Code, with your own card | Dependencies | Export |
+|---|---|---|
+| ![Code, with your own card](docs/screenshots/en_11_source.png) | ![Dependencies](docs/screenshots/en_12_imports.png) | ![Export](docs/screenshots/en_13_export.png) |
+
+| Dark | Polish | 200% text |
+|---|---|---|
+| ![Dark](docs/screenshots/dark_01_answer.png) | ![Polish](docs/screenshots/pl_01_project.png) | ![200% text](docs/screenshots/text200_01_answer.png) |
+
+| Galaxy Z Fold cover screen | Phone in landscape |
+|---|---|
+| ![Galaxy Z Fold cover screen](docs/screenshots/fold_cover_01_answer.png) | ![Phone in landscape](docs/screenshots/landscape_01_answer.png) |
+
+| Galaxy Z Fold half open | Tablet |
+|---|---|
+| ![Galaxy Z Fold half open](docs/screenshots/fold_half_open_01_cards.png) | ![Tablet](docs/screenshots/tablet_01_projects.png) |
 
 [Roadmap (PL)](docs/PLAN.md) · [Implementation guide (PL)](docs/REALIZACJA.md) · [Build guide (PL)](docs/WARSZTAT.md) · [Release notes](docs/release-notes.md)
