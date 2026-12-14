@@ -207,6 +207,7 @@ final _async = RegExp(
   r'\b(await|async|yield|Future|Promise|suspend|go\s+func)\b',
 );
 final _state = RegExp(r'\b(this|self)\.\w+\s*(=[^=]|\+=|-=|\+\+|--)');
+final _assignment = RegExp(r'[^=!<>]=[^=>]');
 final _call = RegExp(r'\b([A-Za-z_]\w{2,})\s*\(');
 
 /// Opening minus closing brackets, ignoring quoted text.
@@ -298,6 +299,7 @@ class CardGenerator {
     final drafts = <CardDraft>[];
     final category = file.language.category;
     final prose = proseLines(file);
+    final counts = _lineCounts(file);
     for (final f in found) {
       final lines = file.range(f.startLine, f.endLine);
       final hash = fnv64(normalizeFragment(lines));
@@ -355,7 +357,13 @@ class CardGenerator {
         );
       }
 
-      final recallLine = _recallLine(file, f, prose, avoid: condition?.$1);
+      final recallLine = _recallLine(
+        file,
+        f,
+        prose,
+        counts,
+        avoid: condition?.$1,
+      );
       if (recallLine != null) {
         drafts.add(
           draft(
@@ -391,19 +399,31 @@ class CardGenerator {
         );
       }
     }
-    drafts.addAll(_locateCards(file, found, repoId));
+    drafts.addAll(_locateCards(file, found, repoId, counts));
     return drafts;
   }
 
-  /// Chooses an informative, unique line inside the fragment body. Returns
-  /// null when no line is worth recalling, rather than asking for trivia.
-  int? _recallLine(SourceFile file, Fragment f, Set<int> prose, {int? avoid}) {
-    final lines = file.range(f.startLine, f.endLine);
+  /// How often each trimmed line occurs in the file. Counted once per file,
+  /// because a count per fragment made large files quadratic.
+  Map<String, int> _lineCounts(SourceFile file) {
     final counts = <String, int>{};
     for (final l in file.lines) {
       final key = l.trim();
       counts[key] = (counts[key] ?? 0) + 1;
     }
+    return counts;
+  }
+
+  /// Chooses an informative, unique line inside the fragment body. Returns
+  /// null when no line is worth recalling, rather than asking for trivia.
+  int? _recallLine(
+    SourceFile file,
+    Fragment f,
+    Set<int> prose,
+    Map<String, int> counts, {
+    int? avoid,
+  }) {
+    final lines = file.range(f.startLine, f.endLine);
     final code = file.language.category == FileCategory.code;
     int? best;
     var bestScore = -1 << 30;
@@ -423,7 +443,7 @@ class CardGenerator {
       if ((counts[trimmed] ?? 0) > 1) continue;
       var raw = 0;
       if (_returns.hasMatch(trimmed)) raw += 3;
-      if (RegExp(r'[^=!<>]=[^=>]').hasMatch(trimmed)) raw += 2;
+      if (_assignment.hasMatch(trimmed)) raw += 2;
       if (trimmed.contains('(')) raw += 1;
       if (trimmed.length >= 15 && trimmed.length <= 90) raw += 2;
       if (_conditionLine.hasMatch(trimmed)) raw -= 1;
@@ -532,6 +552,7 @@ class CardGenerator {
     SourceFile file,
     List<Fragment> fragments,
     int repoId,
+    Map<String, int> counts,
   ) {
     final named = fragments
         .where((f) => f.kind != FragmentKind.paragraph)
@@ -539,10 +560,6 @@ class CardGenerator {
     if (named.length < 3) return const [];
     final labels = named.map((f) => f.label).toSet();
     if (labels.length < named.length) return const [];
-    final counts = <String, int>{};
-    for (final l in file.lines) {
-      counts[l.trim()] = (counts[l.trim()] ?? 0) + 1;
-    }
     final random = SeededRandom('${file.path}|locate');
     final order = random.shuffled(List.generate(named.length, (i) => i));
     final result = <CardDraft>[];
