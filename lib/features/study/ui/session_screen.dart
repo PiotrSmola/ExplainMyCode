@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/layout/readable_width.dart';
+import '../../../core/opening.dart';
 import '../../../core/providers.dart';
 import '../../../l10n/strings.dart';
 import '../../settings/settings.dart';
@@ -17,30 +18,107 @@ import '../../interview/application/providers.dart';
 import '../../interview/ui/recorder_panel.dart';
 
 /// Starts a session and opens it, or explains why there is nothing to do.
+/// An unfinished session is not given up without asking: it can be
+/// continued instead. With [replace] the session takes the place of the
+/// current screen, the summary of the previous one.
 Future<void> startSession(
   BuildContext context,
   WidgetRef ref, {
   int? repoId,
   bool interview = false,
-}) async {
+  bool replace = false,
+}) {
   final t = Strings.of(context)!;
   final messenger = ScaffoldMessenger.of(context);
   final navigator = Navigator.of(context);
-  final id = await ref
-      .read(sessionRepositoryProvider)
-      .start(
-        repoId: repoId,
-        size: ref.read(settingsProvider).sessionSize,
-        mode: interview ? 'interview' : 'study',
-        kinds: interview ? interviewKinds : null,
+  final sessions = ref.read(sessionRepositoryProvider);
+  final size = ref.read(settingsProvider).sessionSize;
+  return ref.read(openingProvider.notifier).run(() async {
+    final unfinished = await sessions.active();
+    if (unfinished != null && !unfinished.finished) {
+      if (!context.mounted) return;
+      final startNew = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text(t.unfinishedSessionTitle),
+          content: Text(
+            t.unfinishedSessionBody(
+              unfinished.index + 1,
+              unfinished.queue.length,
+            ),
+          ),
+          actions: [
+            TextButton(
+              key: const ValueKey('continue-unfinished'),
+              onPressed: () => Navigator.of(context).pop(false),
+              child: Text(t.continueUnfinished),
+            ),
+            FilledButton(
+              key: const ValueKey('start-new-session'),
+              onPressed: () => Navigator.of(context).pop(true),
+              child: Text(t.startNewSession),
+            ),
+          ],
+        ),
       );
-  if (id == null) {
-    messenger.showSnackBar(SnackBar(content: Text(t.noCardsToStudy)));
-    return;
-  }
-  await navigator.push(
-    MaterialPageRoute<void>(builder: (_) => SessionScreen(sessionId: id)),
+      if (startNew == null) return;
+      if (!startNew) {
+        _openSession(navigator, unfinished.id, replace: replace);
+        return;
+      }
+    }
+    final id = await sessions.start(
+      repoId: repoId,
+      size: size,
+      mode: interview ? 'interview' : 'study',
+      kinds: interview ? interviewKinds : null,
+    );
+    if (id == null) {
+      messenger.showSnackBar(SnackBar(content: Text(t.noCardsToStudy)));
+      if (replace) navigator.pop();
+      return;
+    }
+    _openSession(navigator, id, replace: replace);
+  });
+}
+
+/// Opens the unfinished session [id] again.
+Future<void> resumeSession(BuildContext context, WidgetRef ref, String id) {
+  final navigator = Navigator.of(context);
+  return ref
+      .read(openingProvider.notifier)
+      .run(() async => _openSession(navigator, id));
+}
+
+void _openSession(NavigatorState navigator, String id, {bool replace = false}) {
+  final route = MaterialPageRoute<void>(
+    builder: (_) => SessionScreen(sessionId: id),
   );
+  unawaited(replace ? navigator.pushReplacement(route) : navigator.push(route));
+}
+
+/// Asks before an unfinished session is ended.
+Future<bool> confirmEndSession(BuildContext context) async {
+  final t = Strings.of(context)!;
+  final end = await showDialog<bool>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: Text(t.endSessionTitle),
+      content: Text(t.endSessionBody),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(false),
+          child: Text(t.cancel),
+        ),
+        FilledButton(
+          key: const ValueKey('confirm-end-session'),
+          onPressed: () => Navigator.of(context).pop(true),
+          child: Text(t.endSession),
+        ),
+      ],
+    ),
+  );
+  return end ?? false;
 }
 
 /// One study session: question, reveal, self-assessment, next card and a

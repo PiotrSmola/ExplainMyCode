@@ -363,6 +363,22 @@
   },
   "resumeSession": "Continue",
   "endSession": "End session",
+  "endSessionTitle": "End this session?",
+  "endSessionBody": "Ratings you gave are kept. The remaining cards stay for later.",
+  "unfinishedSessionTitle": "Start a new session?",
+  "unfinishedSessionBody": "You have an unfinished session (card {index} of {total}). Ratings you gave are kept.",
+  "@unfinishedSessionBody": {
+    "placeholders": {
+      "index": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "continueUnfinished": "Continue it",
+  "startNewSession": "Start new",
   "studyProject": "Study this project",
   "cardOf": "Card {index} of {total}",
   "@cardOf": {

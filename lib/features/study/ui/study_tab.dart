@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/layout/readable_width.dart';
 import '../../../core/now.dart';
+import '../../../core/opening.dart';
 import '../../../l10n/strings.dart';
 import '../../projects/application/providers.dart';
 import '../../projects/ui/projects_screen.dart';
@@ -26,6 +27,7 @@ class StudyTab extends ConsumerWidget {
     final projects = ref.watch(projectsProvider).value ?? const [];
     final active = ref.watch(activeSessionProvider).value;
     final size = ref.watch(settingsProvider.select((s) => s.sessionSize));
+    final opening = ref.watch(openingProvider);
     final counts = countToday(candidates, now);
     final available = counts.due + counts.fresh;
     final interviewable = [
@@ -78,12 +80,9 @@ class StudyTab extends ConsumerWidget {
                             key: const ValueKey('resume-session'),
                             icon: const Icon(Icons.play_arrow),
                             label: Text(t.resumeSession),
-                            onPressed: () => Navigator.of(context).push(
-                              MaterialPageRoute<void>(
-                                builder: (_) =>
-                                    SessionScreen(sessionId: active.id),
-                              ),
-                            ),
+                            onPressed: opening
+                                ? null
+                                : () => resumeSession(context, ref, active.id),
                           ),
                         ],
                       ),
@@ -135,9 +134,12 @@ class StudyTab extends ConsumerWidget {
                     if (projects.isEmpty) ...[
                       const SizedBox(height: 8),
                       OutlinedButton.icon(
+                        key: const ValueKey('study-try-example'),
                         icon: const Icon(Icons.school_outlined),
                         label: Text(t.tryExample),
-                        onPressed: () => openSampleProject(context, ref),
+                        onPressed: opening
+                            ? null
+                            : () => openSampleProject(context, ref),
                       ),
                     ],
                   ],
@@ -167,7 +169,7 @@ class StudyTab extends ConsumerWidget {
                       trailing: IconButton(
                         tooltip: t.studyProject,
                         icon: const Icon(Icons.play_circle_outline),
-                        onPressed: own.due + own.fresh == 0
+                        onPressed: own.due + own.fresh == 0 || opening
                             ? null
                             : () => startSession(context, ref, repoId: repoId),
                       ),

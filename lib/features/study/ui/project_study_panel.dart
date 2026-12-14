@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/db/database.dart';
+import '../../../core/opening.dart';
 import '../../../l10n/strings.dart';
 import '../application/providers.dart';
 import '../domain/cards.dart';
@@ -20,6 +21,7 @@ class ProjectStudyPanel extends ConsumerWidget {
     final theme = Theme.of(context);
     final cards =
         ref.watch(projectCardsProvider(repo.repoId)).value ?? const [];
+    final opening = ref.watch(openingProvider);
     final byKind = <CardKind, int>{};
     for (final c in cards) {
       final kind = CardKind.values.byName(c.kind);
@@ -50,7 +52,7 @@ class ProjectStudyPanel extends ConsumerWidget {
               key: const ValueKey('study-project'),
               icon: const Icon(Icons.school_outlined),
               label: Text(t.studyProject),
-              onPressed: cards.isEmpty
+              onPressed: cards.isEmpty || opening
                   ? null
                   : () => startSession(context, ref, repoId: repo.repoId),
             ),

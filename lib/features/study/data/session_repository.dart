@@ -178,13 +178,21 @@ class SessionRepository {
     return id;
   });
 
-  Stream<StudySession?> watchActive() =>
-      (db.select(db.sessions)
-            ..where((s) => s.status.equals('active'))
-            ..orderBy([(s) => OrderingTerm.desc(s.startedAtUtc)])
-            ..limit(1))
-          .watchSingleOrNull()
-          .map((row) => row == null ? null : StudySession(row));
+  SimpleSelectStatement<$SessionsTable, Session> _active() =>
+      db.select(db.sessions)
+        ..where((s) => s.status.equals('active'))
+        ..orderBy([(s) => OrderingTerm.desc(s.startedAtUtc)])
+        ..limit(1);
+
+  Stream<StudySession?> watchActive() => _active().watchSingleOrNull().map(
+    (row) => row == null ? null : StudySession(row),
+  );
+
+  /// The unfinished session, which [start] would abandon.
+  Future<StudySession?> active() async {
+    final row = await _active().getSingleOrNull();
+    return row == null ? null : StudySession(row);
+  }
 
   Stream<StudySession?> watchSession(String id) =>
       (db.select(db.sessions)..where((s) => s.sessionId.equals(id)))
