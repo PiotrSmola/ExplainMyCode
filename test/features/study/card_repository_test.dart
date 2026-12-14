@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:explain_my_code/core/background.dart';
 import 'package:explain_my_code/core/clock.dart';
@@ -240,6 +242,49 @@ void main() {
           if (c.path == 'lib/big.dart') c.cardId,
       }, expectedIds('lib/big.dart', big));
       expect(result.added, stored.length);
+    });
+
+    test('cards made while the project was deleted are not stored', () async {
+      final started = Completer<void>();
+      final release = Completer<void>();
+      Future<R> slow<R>(R Function() task) async {
+        started.complete();
+        await release.future;
+        return task();
+      }
+
+      cards = CardRepository(db, library, clock: clock, runner: slow);
+      await storeVersion(library, 'c1', {'lib/big.dart': ('b1', big)});
+      final sync = cards.syncProject(42);
+      await started.future;
+      await library.deleteProject(42);
+      release.complete();
+      expect((await sync).added, 0);
+      expect(await db.select(db.cards).get(), isEmpty);
+    });
+
+    test('syncs of one project run one after another', () async {
+      final release = Completer<void>();
+      final events = <String>[];
+      var runs = 0;
+      Future<R> slowFirst<R>(R Function() task) async {
+        final run = ++runs;
+        events.add('start $run');
+        if (run == 1) await release.future;
+        events.add('end $run');
+        return task();
+      }
+
+      cards = CardRepository(db, library, clock: clock, runner: slowFirst);
+      await storeVersion(library, 'c1', {'lib/big.dart': ('b1', big)});
+      final first = cards.syncProject(42);
+      final second = cards.syncProject(42);
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      release.complete();
+      final results = await Future.wait([first, second]);
+      expect(events, ['start 1', 'end 1', 'start 2', 'end 2']);
+      expect(results.first.added, greaterThan(0));
+      expect(results.last.added, 0);
     });
 
     test('the default runner generates in another isolate', () async {
