@@ -1,5 +1,7 @@
+import 'package:explain_my_code/app/theme.dart';
 import 'package:explain_my_code/core/db/database.dart';
 import 'package:explain_my_code/features/projects/data/repo_source.dart';
+import 'package:explain_my_code/features/source/ui/source_viewer_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -28,6 +30,16 @@ Future<void> selectLines(WidgetTester tester, int first, int last) async {
 
 Future<int> cardCount(AppDatabase db) async =>
     (await db.select(db.cards).get()).length;
+
+/// The code text of line [number].
+Text lineText(WidgetTester tester, int number) => tester.widget<Text>(
+  find
+      .descendant(
+        of: find.byKey(ValueKey('line-$number')),
+        matching: find.byType(Text),
+      )
+      .last,
+);
 
 void main() {
   final offline = FakeRepoSource(
@@ -61,6 +73,42 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('1 card created.'), findsOneWidget);
     expect(await cardCount(db), before + 1);
+    await tearDownApp(tester, db);
+  });
+
+  testWidgets('the source viewer follows the code size and wrap settings', (
+    tester,
+  ) async {
+    final db = memoryDatabase();
+    await pumpTestApp(tester, source: offline, db: db);
+    await tester.tap(find.byKey(const ValueKey('open-settings')).first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('130%'));
+    await tester.tap(find.byKey(const ValueKey('wrap-code')));
+    await tester.pumpAndSettle();
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    await openExampleFile(tester, 'lib/shopping_list.dart');
+    final context = tester.element(find.byType(SourceViewerScreen));
+    expect(
+      lineText(tester, 1).style!.fontSize,
+      codeStyle(context, scale: 1.3).fontSize,
+    );
+    expect(lineText(tester, 1).softWrap, isTrue);
+    expect(
+      find.descendant(
+        of: find.byType(SourceViewerScreen),
+        matching: find.byType(SingleChildScrollView),
+      ),
+      findsNothing,
+      reason: 'wrapped lines need no sideways scrolling',
+    );
+
+    // The button still turns wrapping off for this screen.
+    await tester.tap(find.byKey(const ValueKey('wrap-lines')));
+    await tester.pumpAndSettle();
+    expect(lineText(tester, 1).softWrap, isFalse);
     await tearDownApp(tester, db);
   });
 }

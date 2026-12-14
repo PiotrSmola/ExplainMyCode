@@ -1,8 +1,10 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/theme.dart';
 import '../../../core/layout/readable_width.dart';
 import '../../../l10n/strings.dart';
+import '../../study/ui/card_view.dart' show codeScaleProvider, codeWrapProvider;
 
 /// Turns lines [startLine]–[endLine] into cards. Returns how many cards are
 /// new and how many the lines already had.
@@ -12,8 +14,9 @@ typedef CreateCards = Future<({int created, int existing})> Function(
 );
 
 /// Full file listing with original line numbers, built lazily so that large
-/// files stay responsive.
-class SourceViewerScreen extends StatefulWidget {
+/// files stay responsive. Code follows the text size and line wrapping set
+/// in the settings.
+class SourceViewerScreen extends ConsumerStatefulWidget {
   const SourceViewerScreen({
     super.key,
     required this.title,
@@ -41,11 +44,13 @@ class SourceViewerScreen extends StatefulWidget {
   final CreateCards? onCreateCards;
 
   @override
-  State<SourceViewerScreen> createState() => _SourceViewerScreenState();
+  ConsumerState<SourceViewerScreen> createState() => _SourceViewerScreenState();
 }
 
-class _SourceViewerScreenState extends State<SourceViewerScreen> {
-  bool _wrap = false;
+class _SourceViewerScreenState extends ConsumerState<SourceViewerScreen> {
+  /// Starts as set in the settings; the app bar button changes it for this
+  /// screen only.
+  late bool _wrap;
   int? _selStart;
   int? _selEnd;
 
@@ -100,6 +105,7 @@ class _SourceViewerScreenState extends State<SourceViewerScreen> {
   @override
   void initState() {
     super.initState();
+    _wrap = ref.read(codeWrapProvider);
     _controller = ScrollController();
   }
 
@@ -112,7 +118,7 @@ class _SourceViewerScreenState extends State<SourceViewerScreen> {
   @override
   Widget build(BuildContext context) {
     final t = Strings.of(context)!;
-    final style = codeStyle(context);
+    final style = codeStyle(context, scale: ref.watch(codeScaleProvider));
     final scheme = Theme.of(context).colorScheme;
     final lineHeight =
         (style.fontSize ?? 14) *
@@ -235,6 +241,7 @@ class _SourceViewerScreenState extends State<SourceViewerScreen> {
         ),
         actions: [
           IconButton(
+            key: const ValueKey('wrap-lines'),
             tooltip: t.wrapLines,
             isSelected: _wrap,
             icon: const Icon(Icons.wrap_text),
