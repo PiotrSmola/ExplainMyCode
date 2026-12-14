@@ -245,7 +245,7 @@
   "folderMapPartial": "Dla tej wersji pobrano tylko część drzewa.",
   "addToStudy": "Dodaj do nauki",
   "dependencies": "Zależności",
-  "importsUnsupported": "Importy tego języka nie są rozpoznawane. Plik nadal można uczyć się jako tekstu.",
+  "importsUnsupported": "Importy tego języka nie są rozpoznawane. Plik nadal nadaje się do nauki jako tekst.",
   "importsCount": "Importy ({count})",
   "noImports": "Nie znaleziono importów.",
   "importedBy": "Importowany przez ({count})",
