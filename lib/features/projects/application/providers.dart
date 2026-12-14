@@ -9,6 +9,7 @@ import '../data/library_repository.dart';
 import '../data/repo_source.dart';
 import '../domain/repo_models.dart';
 import '../domain/repo_ref.dart';
+import '../../interview/application/providers.dart';
 import '../../settings/settings.dart';
 import '../../study/application/providers.dart';
 import 'project_importer.dart';
@@ -38,6 +39,7 @@ final libraryProvider = Provider<LibraryRepository>(
   (ref) => LibraryRepository(
     ref.watch(databaseProvider),
     clock: ref.watch(clockProvider),
+    deleteRecordings: ref.watch(recordingStoreProvider).deleteFiles,
   ),
 );
 

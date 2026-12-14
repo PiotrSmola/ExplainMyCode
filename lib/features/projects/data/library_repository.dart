@@ -52,10 +52,18 @@ class DownloadedSource {
 
 /// Local library of repositories, versions and downloaded text.
 class LibraryRepository {
-  LibraryRepository(this.db, {this.clock = const SystemClock()});
+  LibraryRepository(
+    this.db, {
+    this.clock = const SystemClock(),
+    this.deleteRecordings,
+  });
 
   final AppDatabase db;
   final Clock clock;
+
+  /// Removes recording files, given by relative path, once their rows are
+  /// deleted.
+  final Future<void> Function(List<String> relPaths)? deleteRecordings;
 
   DateTime get _now => clock.now().toUtc();
 
@@ -343,22 +351,25 @@ class LibraryRepository {
             ..where((f) => f.repoId.equals(repoId) & f.path.equals(path)))
           .write(StudyFilesCompanion(languageOverride: Value(language)));
 
-  /// Removes a studied path with its cards and history.
-  Future<void> removeStudyFile(int repoId, String path) =>
-      db.transaction(() async {
-        final cardIds =
-            await (db.selectOnly(db.cards)
-                  ..addColumns([db.cards.cardId])
-                  ..where(
-                    db.cards.repoId.equals(repoId) & db.cards.path.equals(path),
-                  ))
-                .map((r) => r.read(db.cards.cardId)!)
-                .get();
-        await _deleteCardData(cardIds);
-        await (db.delete(
-          db.studyFiles,
-        )..where((f) => f.repoId.equals(repoId) & f.path.equals(path))).go();
-      });
+  /// Removes a studied path with its cards, history and recordings.
+  Future<void> removeStudyFile(int repoId, String path) async {
+    final recordings = await db.transaction(() async {
+      final cardIds =
+          await (db.selectOnly(db.cards)
+                ..addColumns([db.cards.cardId])
+                ..where(
+                  db.cards.repoId.equals(repoId) & db.cards.path.equals(path),
+                ))
+              .map((r) => r.read(db.cards.cardId)!)
+              .get();
+      final recordings = await _deleteCardData(cardIds);
+      await (db.delete(
+        db.studyFiles,
+      )..where((f) => f.repoId.equals(repoId) & f.path.equals(path))).go();
+      return recordings;
+    });
+    if (recordings.isNotEmpty) await deleteRecordings?.call(recordings);
+  }
 
   /// Deletes everything stored for a project. Returns relative paths of
   /// recordings, which the caller removes from storage.
