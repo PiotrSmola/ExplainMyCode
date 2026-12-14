@@ -702,5 +702,14 @@
         "type": "int"
       }
     }
+  },
+  "updateOtherRepository": "This project's link now points to a different repository, so nothing was updated. Your saved version stays as it is.",
+  "updateUnstudyable": "{count, plural, =1{1 file can no longer be studied in this version (too large, empty or not text). Its cards are left out of sessions.} other{{count} files can no longer be studied in this version (too large, empty or not text). Their cards are left out of sessions.}}",
+  "@updateUnstudyable": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   }
 }

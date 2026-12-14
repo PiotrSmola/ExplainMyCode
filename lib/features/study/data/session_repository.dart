@@ -52,6 +52,8 @@ class SessionSummary {
   });
 
   final Map<Outcome, int> counts;
+
+  /// Study time: each pause between answers counts up to five minutes.
   final Duration duration;
 
   /// Cards in the same scope that are still due now.
@@ -87,6 +89,14 @@ class ProgressStats {
 
 const _graded = ['again', 'hard', 'good', 'easy'];
 
+/// The longest pause between two answers that counts as study time.
+/// Sessions can be resumed days later; such breaks count only up to it.
+const _longestPause = Duration(minutes: 5);
+
+/// Statuses of cards that sessions may schedule. Archived cards belong to an
+/// older version and flagged ones were put aside by the learner.
+const _schedulable = ['new', 'active'];
+
 class SessionRepository {
   SessionRepository(this.db, {this.clock = const SystemClock()});
 
@@ -98,7 +108,7 @@ class SessionRepository {
   SimpleSelectStatement<$CardsTable, StudyCard> _studyable(int? repoId) =>
       db.select(db.cards)..where((c) {
         var e =
-            c.status.isIn(['new', 'active']) &
+            c.status.isIn(_schedulable) &
             existsQuery(
               db.select(db.sources)..where(
                 (s) =>
@@ -191,6 +201,10 @@ class SessionRepository {
   /// Records the answer for [position] in one transaction: the review, the
   /// new schedule and the queue index. Returns false when [position] was
   /// already answered, so a double tap is stored once.
+  ///
+  /// A card that was archived or flagged after the session started keeps
+  /// its status and schedule: the answer is recorded for the session, but
+  /// it does not bring the card back.
   Future<bool> answer(String sessionId, int position, Outcome outcome) =>
       db.transaction(() async {
         final current = await session(sessionId);
@@ -205,7 +219,8 @@ class SessionRepository {
         var due = card?.dueUtc ?? now;
         var step = card?.step ?? 0;
         final grade = outcome.grade;
-        if (card != null && grade != null) {
+        final studyable = card != null && _schedulable.contains(card.status);
+        if (studyable && grade != null) {
           final next = schedule(grade, card.step, clock.now());
           due = next.dueUtc;
           step = next.step;
@@ -225,7 +240,7 @@ class SessionRepository {
               lastReviewUtc: Value(now),
             ),
           );
-        } else if (card != null && outcome == Outcome.flag) {
+        } else if (studyable && outcome == Outcome.flag) {
           await (db.update(db.cards)..where((c) => c.cardId.equals(cardId)))
               .write(const CardsCompanion(status: Value('flagged')));
         }
@@ -244,7 +259,8 @@ class SessionRepository {
             );
         // A forgotten card comes back once at the end of the session.
         final queue = [...current.queue];
-        if (outcome == Outcome.again &&
+        if (studyable &&
+            outcome == Outcome.again &&
             queue.where((id) => id == cardId).length < 2) {
           queue.add(cardId);
         }
@@ -262,6 +278,42 @@ class SessionRepository {
         );
         return true;
       });
+
+  /// Takes cards that can no longer be studied (archived, flagged or
+  /// deleted) out of the rest of every unfinished session, for example
+  /// after an update archived them. A session with nothing left to study is
+  /// abandoned.
+  Future<void> dropUnstudyableCards() => db.transaction(() async {
+    final rows = await (db.select(
+      db.sessions,
+    )..where((s) => s.status.equals('active'))).get();
+    for (final row in rows) {
+      final session = StudySession(row);
+      final answered = session.queue.take(session.index).toList();
+      final rest = session.queue.skip(session.index).toList();
+      if (rest.isEmpty) continue;
+      final studyable = await (db.select(
+        db.cards,
+      )..where((c) => c.cardId.isIn(rest) & c.status.isIn(_schedulable))).get();
+      final keep = {for (final c in studyable) c.cardId};
+      final left = [
+        for (final id in rest)
+          if (keep.contains(id)) id,
+      ];
+      if (left.length == rest.length) continue;
+      await (db.update(
+        db.sessions,
+      )..where((s) => s.sessionId.equals(session.id))).write(
+        SessionsCompanion(
+          queue: Value(jsonEncode([...answered, ...left])),
+          status: left.isEmpty
+              ? const Value('abandoned')
+              : const Value.absent(),
+          finishedAtUtc: left.isEmpty ? Value(_now) : const Value.absent(),
+        ),
+      );
+    }
+  });
 
   Future<void> abandon(String sessionId) =>
       (db.update(db.sessions)..where(
@@ -288,6 +340,15 @@ class SessionRepository {
     }
     final end =
         s.row.finishedAtUtc ?? (reviews.isEmpty ? _now : reviews.last.atUtc);
+    var duration = Duration.zero;
+    var previous = s.row.startedAtUtc;
+    for (final at in [for (final r in reviews) r.atUtc, end]) {
+      final pause = at.difference(previous);
+      if (pause > Duration.zero) {
+        duration += pause > _longestPause ? _longestPause : pause;
+      }
+      previous = at;
+    }
     final now = _now;
     final scope = await candidates(repoId: s.row.repoId);
     DateTime? nextDue;
@@ -299,7 +360,7 @@ class SessionRepository {
     }
     return SessionSummary(
       counts: counts,
-      duration: end.difference(s.row.startedAtUtc),
+      duration: duration,
       dueLeft: countToday(scope, now).due,
       nextDueUtc: nextDue,
     );

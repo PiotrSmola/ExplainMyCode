@@ -53,11 +53,15 @@ Future<void> checkForUpdates(
         messenger.showSnackBar(
           SnackBar(
             content: Text(
-              t.updatedTo(
-                shortSha(result.toCommit!),
-                result.changedFiles,
-                result.changeCards,
-              ),
+              [
+                t.updatedTo(
+                  shortSha(result.toCommit!),
+                  result.changedFiles,
+                  result.changeCards,
+                ),
+                if (result.unstudyableFiles > 0)
+                  t.updateUnstudyable(result.unstudyableFiles),
+              ].join('\n'),
             ),
             action: result.fromCommit == null
                 ? null
@@ -86,6 +90,10 @@ Future<void> checkForUpdates(
               ].join('\n'),
             ),
           ),
+        );
+      case UpdateState.otherRepository:
+        messenger.showSnackBar(
+          SnackBar(content: Text(t.updateOtherRepository)),
         );
     }
   } on Object catch (error) {

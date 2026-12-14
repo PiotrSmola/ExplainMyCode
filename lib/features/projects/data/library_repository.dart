@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:drift/drift.dart';
 
 import '../../../core/clock.dart';
@@ -52,15 +54,25 @@ class DownloadedSource {
 
 /// Local library of repositories, versions and downloaded text.
 class LibraryRepository {
-  LibraryRepository(this.db, {this.clock = const SystemClock()});
+  LibraryRepository(
+    this.db, {
+    this.clock = const SystemClock(),
+    this.deleteRecordings,
+  });
 
   final AppDatabase db;
   final Clock clock;
 
+  /// Removes recording files, given by relative path, once their rows are
+  /// deleted.
+  final Future<void> Function(List<String> relPaths)? deleteRecordings;
+
   DateTime get _now => clock.now().toUtc();
 
-  Stream<List<ProjectSummary>> watchProjects() {
-    final now = Variable<DateTime>(_now);
+  /// Projects with their counts. Cards count as due when they are due at
+  /// [at], which defaults to now; the query does not move on with the clock.
+  Stream<List<ProjectSummary>> watchProjects({DateTime? at}) {
+    final now = Variable<DateTime>(at?.toUtc() ?? _now);
     return db
         .customSelect(
           'SELECT r.*, '
@@ -150,9 +162,13 @@ class LibraryRepository {
               ),
             ),
           );
+      // A stored version keeps its commit details and the time it was first
+      // stored, which orders the versions: "Add files" saves it again with a
+      // head that has only the commit and tree SHA. Entries are only ever
+      // added, so a complete listing stays complete.
       await db
           .into(db.snapshots)
-          .insertOnConflictUpdate(
+          .insert(
             SnapshotsCompanion.insert(
               repoId: metadata.id,
               commitSha: head.commitSha,
@@ -161,6 +177,16 @@ class LibraryRepository {
               committedAtUtc: Value(head.committedAt?.toUtc()),
               fetchedAtUtc: now,
               completeScope: complete,
+            ),
+            onConflict: DoUpdate(
+              (old) => SnapshotsCompanion(
+                treeSha: Value(head.treeSha),
+                message: Value.absentIfNull(head.message),
+                committedAtUtc: Value.absentIfNull(head.committedAt?.toUtc()),
+                completeScope: complete
+                    ? const Value(true)
+                    : const Value.absent(),
+              ),
             ),
           );
       await db.batch((batch) {
@@ -193,7 +219,7 @@ class LibraryRepository {
                 repoId: repoId,
                 blobSha: s.blobSha,
                 content: s.text,
-                sizeBytes: s.text.length,
+                sizeBytes: utf8.encode(s.text).length,
                 fetchedAtUtc: now,
                 lastAccessUtc: now,
               ),
@@ -223,7 +249,7 @@ class LibraryRepository {
             repoId: repoId,
             blobSha: blobSha,
             content: text,
-            sizeBytes: text.length,
+            sizeBytes: utf8.encode(text).length,
             fetchedAtUtc: now,
             lastAccessUtc: now,
           ),
@@ -231,13 +257,51 @@ class LibraryRepository {
   }
 
   /// Makes [commitSha] the version used for study.
-  Future<void> activate(int repoId, String commitSha) =>
-      (db.update(db.repositories)..where((r) => r.repoId.equals(repoId))).write(
-        RepositoriesCompanion(
-          activeCommit: Value(commitSha),
-          updatedAtUtc: Value(_now),
-        ),
-      );
+  ///
+  /// Cards of the [setAside] paths are archived in the same transaction:
+  /// their stored text belongs to an older version, so they must not be
+  /// studied with this one. The paths stay in the study list, and a later
+  /// version that can be studied again brings the unchanged cards back.
+  Future<void> activate(
+    int repoId,
+    String commitSha, {
+    Set<String> setAside = const {},
+  }) => db.transaction(() async {
+    if (setAside.isNotEmpty) {
+      await (db.update(db.cards)..where(
+            (c) =>
+                c.repoId.equals(repoId) &
+                c.path.isIn(setAside) &
+                c.status.isNotIn(['archived']),
+          ))
+          .write(const CardsCompanion(status: Value('archived')));
+    }
+    await (db.update(
+      db.repositories,
+    )..where((r) => r.repoId.equals(repoId))).write(
+      RepositoriesCompanion(
+        activeCommit: Value(commitSha),
+        updatedAtUtc: Value(_now),
+      ),
+    );
+  });
+
+  /// Deletes stored versions of a project with their file lists, except the
+  /// active version and [keep]. Downloaded text stays: versions share it,
+  /// and the offline data limit trims it.
+  Future<void> pruneVersions(
+    int repoId, {
+    Set<String> keep = const {},
+  }) => db.transaction(() async {
+    final active = (await repository(repoId))?.activeCommit;
+    final kept = {...keep, if (active != null) active};
+    await (db.delete(
+      db.entries,
+    )..where((e) => e.repoId.equals(repoId) & e.commitSha.isNotIn(kept))).go();
+    await (db.delete(
+      db.snapshots,
+    )..where((s) => s.repoId.equals(repoId) & s.commitSha.isNotIn(kept))).go();
+  });
 
   Stream<List<StudyFileView>> watchStudyFiles(int repoId) {
     return db
@@ -308,22 +372,25 @@ class LibraryRepository {
             ..where((f) => f.repoId.equals(repoId) & f.path.equals(path)))
           .write(StudyFilesCompanion(languageOverride: Value(language)));
 
-  /// Removes a studied path with its cards and history.
-  Future<void> removeStudyFile(int repoId, String path) =>
-      db.transaction(() async {
-        final cardIds =
-            await (db.selectOnly(db.cards)
-                  ..addColumns([db.cards.cardId])
-                  ..where(
-                    db.cards.repoId.equals(repoId) & db.cards.path.equals(path),
-                  ))
-                .map((r) => r.read(db.cards.cardId)!)
-                .get();
-        await _deleteCardData(cardIds);
-        await (db.delete(
-          db.studyFiles,
-        )..where((f) => f.repoId.equals(repoId) & f.path.equals(path))).go();
-      });
+  /// Removes a studied path with its cards, history and recordings.
+  Future<void> removeStudyFile(int repoId, String path) async {
+    final recordings = await db.transaction(() async {
+      final cardIds =
+          await (db.selectOnly(db.cards)
+                ..addColumns([db.cards.cardId])
+                ..where(
+                  db.cards.repoId.equals(repoId) & db.cards.path.equals(path),
+                ))
+              .map((r) => r.read(db.cards.cardId)!)
+              .get();
+      final recordings = await _deleteCardData(cardIds);
+      await (db.delete(
+        db.studyFiles,
+      )..where((f) => f.repoId.equals(repoId) & f.path.equals(path))).go();
+      return recordings;
+    });
+    if (recordings.isNotEmpty) await deleteRecordings?.call(recordings);
+  }
 
   /// Deletes everything stored for a project. Returns relative paths of
   /// recordings, which the caller removes from storage.
