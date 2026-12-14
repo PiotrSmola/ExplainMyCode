@@ -742,7 +742,7 @@
   "changeAdded": "new in this version",
   "changeRemoved": "removed in this version",
   "diffApproximate": "too many changes to align line by line",
-  "startInterview": "Practice interview (answer out loud)",
+  "startInterview": "Practice interview (answer out loud)",
   "interviewCardOf": "Question {index} of {total}",
   "@interviewCardOf": {
     "placeholders": {

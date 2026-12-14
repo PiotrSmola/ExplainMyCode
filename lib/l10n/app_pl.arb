@@ -286,7 +286,7 @@
   "changeAdded": "nowy w tej wersji",
   "changeRemoved": "usunięty w tej wersji",
   "diffApproximate": "za dużo zmian, by dopasować linie",
-  "startInterview": "Rozmowa próbna (odpowiadaj na głos)",
+  "startInterview": "Rozmowa próbna (odpowiadaj na głos)",
   "interviewCardOf": "Pytanie {index} z {total}",
   "answerOutLoud": "Odpowiedz na głos jak na rozmowie, potem odsłoń i porównaj. Nagrywanie jest opcjonalne.",
   "recordAnswer": "Nagraj odpowiedź",
