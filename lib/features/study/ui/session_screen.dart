@@ -271,7 +271,7 @@ class _SessionStepState extends ConsumerState<_SessionStep> {
   Widget build(BuildContext context) {
     final t = Strings.of(context)!;
     final cardId = _session.currentCardId!;
-    final loaded = ref.watch(loadedCardProvider(cardId));
+    final loaded = ref.watch(sessionCardProvider(_slot));
     final hasNote = ref.watch(cardNoteProvider(cardId)).value != null;
     final total = _session.queue.length;
     // The recording lasts as long as the card is shown, also while the
