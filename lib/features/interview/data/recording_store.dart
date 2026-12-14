@@ -4,17 +4,27 @@ import 'package:drift/drift.dart';
 
 import '../../../core/clock.dart';
 import '../../../core/db/database.dart';
+import '../../../core/error_reporting.dart';
 
 /// Below this an answer counts as empty and is not kept.
 const minRecording = Duration(milliseconds: 700);
 
 /// Answer recordings: files in private app storage, rows in the database.
 class RecordingStore {
-  RecordingStore(this.db, this._baseDir, {this.clock = const SystemClock()});
+  RecordingStore(
+    this.db,
+    this._baseDir, {
+    this.clock = const SystemClock(),
+    this.reportError = reportHandledError,
+  });
 
   final AppDatabase db;
   final Future<Directory> Function() _baseDir;
   final Clock clock;
+
+  /// Receives the errors that the store handles itself. By default they are
+  /// reported by type only.
+  final void Function(String what, Object error) reportError;
 
   Future<Directory> _dir() async {
     final dir = Directory('${(await _baseDir()).path}/recordings');
@@ -79,10 +89,18 @@ class RecordingStore {
   }
 
   /// Removes files whose rows were already deleted, e.g. with a project.
+  ///
+  /// Never throws: the rows are gone, so the caller has to finish its work.
+  /// A file that cannot be deleted is reported by error type, and the
+  /// remaining files are still deleted.
   Future<void> deleteFiles(List<String> relPaths) async {
     for (final p in relPaths) {
       if (p.contains('/') || p.contains('..')) continue;
-      await discard(p);
+      try {
+        await discard(p);
+      } on Object catch (error) {
+        reportError('Deleting a recording', error);
+      }
     }
   }
 
