@@ -82,6 +82,7 @@
   "wrapLines": "Zawijaj linie",
   "openSavedProject": "Otwórz zapisany projekt",
   "filesSkipped": "Nie zapisano: {files}",
+  "downloadFailed": "pobieranie nie powiodło się",
   "nothingSaved": "Nie udało się zapisać żadnego pliku. Wybierz inne pliki.",
   "projectMissing": "Ten projekt nie istnieje już na tym urządzeniu.",
   "deleteProject": "Usuń projekt i lokalne dane",

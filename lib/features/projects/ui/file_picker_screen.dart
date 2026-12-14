@@ -9,7 +9,6 @@ import '../../source/domain/file_filter.dart';
 import '../../source/domain/language.dart';
 import '../application/providers.dart';
 import '../application/tree_browser.dart';
-import '../data/repo_source.dart';
 import '../domain/repo_models.dart';
 import '../domain/repo_ref.dart';
 import 'messages.dart';
@@ -557,11 +556,4 @@ String _skipLabel(Strings t, SkipReason reason) => switch (reason) {
   SkipReason.generated => t.skipGenerated,
   SkipReason.tooLarge => t.skipTooLarge,
   SkipReason.empty => t.skipEmpty,
-};
-
-/// Error text for a single file whose content cannot be studied.
-String fileProblemText(Strings t, Object problem) => switch (problem) {
-  RepoSourceException(kind: RepoErrorKind.tooLarge) => t.skipTooLarge,
-  RepoSourceException() => t.errorUnexpected,
-  _ => t.errorUnexpected,
 };

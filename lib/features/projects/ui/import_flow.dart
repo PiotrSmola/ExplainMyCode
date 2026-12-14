@@ -3,7 +3,10 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/layout/list_detail_layout.dart';
 import '../../../l10n/strings.dart';
+import '../../source/domain/source_text.dart';
+import '../application/file_downloader.dart';
 import '../application/providers.dart';
+import '../data/repo_source.dart';
 import '../domain/repo_models.dart';
 import 'file_picker_screen.dart';
 import 'messages.dart';
@@ -40,8 +43,8 @@ DownloadAction importAction(WidgetRef ref, RepoMetadata metadata) {
       if (!context.mounted) return;
       final notes = [
         if (stopped != null) errorText(context, stopped),
-        if (failed.isNotEmpty)
-          t.filesSkipped(failed.map((f) => f.file.path).join(', ')),
+        for (final f in failed)
+          t.filesSkipped('${f.file.path} (${notSavedReason(t, f)})'),
       ];
       if (result.savedCount == 0) {
         messenger.showSnackBar(
@@ -64,6 +67,19 @@ DownloadAction importAction(WidgetRef ref, RepoMetadata metadata) {
     }
   };
 }
+
+/// Short reason why a downloaded file was not stored.
+String notSavedReason(Strings t, DownloadedFile file) => switch (file) {
+  DownloadedFile(problem: final problem?) => switch (problem) {
+    DecodeProblem.empty => t.decodeEmpty,
+    DecodeProblem.binary => t.decodeBinary,
+    DecodeProblem.lfsPointer => t.decodeLfs,
+    DecodeProblem.encoding => t.decodeEncoding,
+  },
+  DownloadedFile(error: RepoSourceException(kind: RepoErrorKind.tooLarge)) =>
+    t.skipTooLarge,
+  _ => t.downloadFailed,
+};
 
 /// Opens a saved project from a screen above the tabs. With room for two
 /// panes it appears beside the project list; otherwise on its own screen

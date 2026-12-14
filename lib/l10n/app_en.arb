@@ -209,6 +209,7 @@
       }
     }
   },
+  "downloadFailed": "download failed",
   "nothingSaved": "No file could be saved. Choose other files.",
   "projectMissing": "This project no longer exists on this device.",
   "deleteProject": "Delete project and local data",
