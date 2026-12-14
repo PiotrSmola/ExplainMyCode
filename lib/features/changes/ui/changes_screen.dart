@@ -87,6 +87,10 @@ Future<void> checkForUpdates(
             ),
           ),
         );
+      case UpdateState.otherRepository:
+        messenger.showSnackBar(
+          SnackBar(content: Text(t.updateOtherRepository)),
+        );
     }
   } on Object catch (error) {
     close();

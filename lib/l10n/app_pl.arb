@@ -306,5 +306,6 @@
   "exportFileNote": "Notatka",
   "exportFileReviews": "Powtórki",
   "exportFileDue": "następna powtórka",
-  "exportFileProject": "Projekt"
+  "exportFileProject": "Projekt",
+  "updateOtherRepository": "Link tego projektu prowadzi teraz do innego repozytorium, więc niczego nie zaktualizowano. Zapisana wersja zostaje bez zmian."
 }

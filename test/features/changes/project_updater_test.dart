@@ -136,6 +136,39 @@ void main() {
     expect(active.where((c) => c.path == 'app.py'), isEmpty);
   });
 
+  test('a link that now leads to another repository changes nothing', () async {
+    final cardsBefore = await cards.watchProjectCards(42).first;
+    // The repository was deleted and its name taken again: GitHub answers
+    // for the same owner/name with another id and another history.
+    final other = FakeRepoSource(
+      metadata: {
+        sampleRepo: const RepoMetadata(
+          id: 4242,
+          owner: 'octo-org',
+          name: 'sample.app',
+          defaultBranch: 'main',
+        ),
+      },
+      files: {'app.py': 'print("another project")\n'},
+      headSha: 'b' * 40,
+      treeSha: 'u' * 40,
+    );
+
+    final r = await ProjectUpdater(other, library, cards).update(42);
+
+    expect(r.state, UpdateState.otherRepository);
+    expect(other.calls, ['metadata octo-org/sample.app']);
+    final repos = await db.select(db.repositories).get();
+    expect(repos.map((r) => r.repoId), [42]);
+    expect(repos.single.activeCommit, 'a' * 40);
+    expect(await library.snapshots(42), hasLength(1));
+    expect(await library.entries(42, 'b' * 40), isEmpty);
+    expect(
+      await cards.watchProjectCards(42).first,
+      hasLength(cardsBefore.length),
+    );
+  });
+
   test('metadata errors are passed on', () async {
     source.error = const RepoSourceException(RepoErrorKind.network);
     expect(updater.update(42), throwsA(isA<RepoSourceException>()));

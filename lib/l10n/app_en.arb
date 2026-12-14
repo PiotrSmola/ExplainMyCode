@@ -702,5 +702,6 @@
         "type": "int"
       }
     }
-  }
+  },
+  "updateOtherRepository": "This project's link now points to a different repository, so nothing was updated. Your saved version stays as it is."
 }

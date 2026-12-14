@@ -17,6 +17,11 @@ enum UpdateState {
   /// The new version is stored, but some changed files could not be
   /// downloaded, so the previous version stays active.
   partial,
+
+  /// The project's owner/name now belongs to another repository, for
+  /// example after the original was deleted and the name taken again.
+  /// Nothing was changed.
+  otherRepository,
 }
 
 class UpdateResult {
@@ -65,6 +70,11 @@ class ProjectUpdater {
     final from = repo.activeCommit;
     final ref = RepoRef(repo.owner, repo.name);
     final metadata = await _source.metadata(ref, cancel: cancel);
+    // The name is resolved again on every check, so it can lead to another
+    // repository. Its history must never be stored under this project.
+    if (metadata.id != repoId) {
+      return UpdateResult(UpdateState.otherRepository, fromCommit: from);
+    }
     if (metadata.isPrivate) {
       throw const RepoSourceException(RepoErrorKind.notPublic);
     }
