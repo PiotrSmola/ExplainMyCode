@@ -259,32 +259,101 @@ FileInfo classifyEntry(TreeEntry entry, {int maxBytes = defaultMaxFileBytes}) {
   return FileInfo(entry: entry, language: language, skip: skip, groups: groups);
 }
 
-/// Proposes up to [count] files that are likely to make good cards: source
-/// or documentation of moderate size, outside tests and vendored code, from
-/// different directories when possible.
+/// Code that sets up tools rather than doing the work of the project:
+/// `setup.py`, `conftest.py`, `gulpfile.js`, and configs like
+/// `webpack.config.js` or `karma.conf.js`.
+const _toolScripts = {
+  'conf',
+  'conftest',
+  'setup',
+  'noxfile',
+  'fabfile',
+  'manage',
+  'gulpfile',
+  'gruntfile',
+};
+
+bool _isToolScript(String name) {
+  final dot = name.indexOf('.');
+  if (dot < 0) return false;
+  if (dot == name.lastIndexOf('.') &&
+      _toolScripts.contains(name.substring(0, dot))) {
+    return true;
+  }
+  return name.contains('.conf') &&
+      (name.endsWith('js') || name.endsWith('ts')) &&
+      name.lastIndexOf('.') > name.indexOf('.conf');
+}
+
+/// Tests that the directory groups do not catch, like `test.js`.
+final _testLikeName = RegExp(
+  r'^(tests?|specs?)\.[\w.]+$|^tests?[-_]|_spec\.\w+$|\.test-d\.\w+$',
+);
+
+/// Points for [size] in bytes: moderate files make the best cards, tiny
+/// ones say little.
+int _sizeScore(int size) => switch (size) {
+  < 300 => -20,
+  < 800 => 5,
+  < 2000 => 15,
+  < 4000 => 20,
+  <= 20000 => 25,
+  <= 40000 => 15,
+  <= 60000 => 8,
+  _ => 0,
+};
+
+/// Proposes up to [count] files that are likely to make good cards: main
+/// source or documentation of moderate size, outside tests, vendored code
+/// and repository settings. Files from different directories are preferred
+/// when they are nearly as good, so that a tiny file elsewhere does not
+/// push out the main code.
 List<FileInfo> suggestFiles(Iterable<FileInfo> files, {int count = 3}) {
   int score(FileInfo f) {
-    var s = 0;
-    s += switch (f.language.category) {
+    final lower = f.path.toLowerCase();
+    final slash = lower.lastIndexOf('/');
+    final name = slash < 0 ? lower : lower.substring(slash + 1);
+    final size = f.size;
+    final category = f.language.category;
+    var s = switch (category) {
       FileCategory.code => 40,
       FileCategory.docs => 18,
       FileCategory.config => 6,
       FileCategory.text => 2,
     };
-    final size = f.size;
-    if (size >= 800 && size <= 24000) {
-      s += 25;
-    } else if (size > 200 && size <= 60000) {
-      s += 10;
-    }
-    final depth = f.path.split('/').length;
-    final lower = f.path.toLowerCase();
-    if (lower.startsWith('src/') || lower.startsWith('lib/') || depth <= 2) {
+    s += _sizeScore(size);
+    // At most one folder deep, or in src/ or lib/.
+    if (lower.indexOf('/') == slash ||
+        lower.startsWith('src/') ||
+        lower.startsWith('lib/')) {
       s += 8;
     }
-    if (lower.endsWith('readme.md') && depth == 1) s += 12;
+    if (slash < 0 && name == 'readme.md') s += 12;
     if (lower.contains('example') || lower.contains('sample')) s -= 5;
     if (lower.contains('/internal/') || lower.contains('benchmark')) s -= 4;
+    // Settings of the repository and its tools: .github, .editorconfig.
+    if (lower.startsWith('.') || lower.contains('/.')) s -= 25;
+    if (category == FileCategory.code &&
+        (lower.startsWith('docs/') ||
+            lower.startsWith('doc/') ||
+            lower.contains('/docs/') ||
+            lower.contains('/doc/') ||
+            _isToolScript(name))) {
+      s -= 25;
+    }
+    // Declarations only; the implementation next to them says more.
+    if (name.endsWith('.d.ts') ||
+        name.endsWith('.d.mts') ||
+        name.endsWith('.d.cts') ||
+        name.endsWith('.pyi')) {
+      s -= 10;
+    }
+    // Package markers mostly re-export names from the other modules.
+    if (name == '__init__.py' && size < 4000) s -= 20;
+    if ((name.contains('test') || name.contains('spec')) &&
+        _testLikeName.hasMatch(name)) {
+      s -= 20;
+    }
     return s;
   }
 
@@ -298,19 +367,36 @@ List<FileInfo> suggestFiles(Iterable<FileInfo> files, {int count = 3}) {
         final byScore = b.score.compareTo(a.score);
         return byScore != 0 ? byScore : a.file.path.compareTo(b.file.path);
       });
-  final candidates = [for (final r in ranked) r.file];
 
-  final picked = <FileInfo>[];
-  final usedDirs = <String>{};
+  // A file from a new directory wins over a better one from a directory
+  // that already has a pick only within this many points.
+  const spread = 15;
   String dirOf(FileInfo f) =>
       f.path.contains('/') ? f.path.substring(0, f.path.lastIndexOf('/')) : '';
-  for (final f in candidates) {
-    if (picked.length >= count) break;
-    if (usedDirs.add(dirOf(f))) picked.add(f);
-  }
-  for (final f in candidates) {
-    if (picked.length >= count) break;
-    if (!picked.contains(f)) picked.add(f);
+  final picked = <FileInfo>[];
+  final usedDirs = <String>{};
+  // Files passed over because their directory has a pick, best first.
+  final passed = <({FileInfo file, int score})>[];
+  var next = 0;
+  var nextPassed = 0;
+  while (picked.length < count) {
+    while (next < ranked.length &&
+        usedDirs.contains(dirOf(ranked[next].file))) {
+      passed.add(ranked[next++]);
+    }
+    final fresh = next < ranked.length ? ranked[next] : null;
+    final repeat = nextPassed < passed.length ? passed[nextPassed] : null;
+    if (fresh != null &&
+        (repeat == null || fresh.score >= repeat.score - spread)) {
+      picked.add(fresh.file);
+      usedDirs.add(dirOf(fresh.file));
+      next++;
+    } else if (repeat != null) {
+      picked.add(repeat.file);
+      nextPassed++;
+    } else {
+      break;
+    }
   }
   return picked;
 }

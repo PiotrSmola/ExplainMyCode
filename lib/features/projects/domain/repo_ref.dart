@@ -62,13 +62,32 @@ sealed class RepoLinkResult {
 }
 
 class RepoLinkAccepted extends RepoLinkResult {
-  const RepoLinkAccepted(this.ref, {this.pointedInside = false});
+  const RepoLinkAccepted(
+    this.ref, {
+    this.pointedInside = false,
+    this.linkedBlob,
+  });
 
   final RepoRef ref;
 
   /// The link pointed to a branch, file or another subpage. The app opens the
   /// repository root on the default branch instead of guessing branch names.
   final bool pointedInside;
+
+  /// For a link to a file (`.../blob/<branch>/<path>`): `<branch>/<path>`,
+  /// decoded. Branch names may contain slashes, so [linkedFilePath] tells the
+  /// branch and the path apart once the default branch is known.
+  final String? linkedBlob;
+}
+
+/// The path of the file a link pointed to, when the link named
+/// [defaultBranch]. Null for other branches, tags and commits: the app shows
+/// only the latest commit of the default branch.
+String? linkedFilePath(String? linkedBlob, String defaultBranch) {
+  final prefix = '$defaultBranch/';
+  if (linkedBlob == null || !linkedBlob.startsWith(prefix)) return null;
+  final path = linkedBlob.substring(prefix.length);
+  return path.isEmpty ? null : path;
 }
 
 class RepoLinkRejected extends RepoLinkResult {
@@ -205,5 +224,8 @@ RepoLinkResult parseRepoLink(String input) {
   return RepoLinkAccepted(
     RepoRef(owner, repo),
     pointedInside: segments.length > 2,
+    linkedBlob: segments.length > 4 && segments[2] == 'blob'
+        ? segments.skip(3).join('/')
+        : null,
   );
 }

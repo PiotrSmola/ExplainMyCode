@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/theme.dart';
+import '../domain/tabs.dart';
 
 /// One line of code with its original number.
 class CodeLine {
@@ -43,17 +44,15 @@ class CodeView extends StatelessWidget {
     final digits = lines.isEmpty ? 1 : '${lines.last.number}'.length;
 
     Widget row(CodeLine line) {
+      // Copying selected code gives the text as shown, with tabs expanded.
+      final shown = expandTabs(line.text);
       final Widget text = line.semanticLabel != null
           ? Semantics(
               label: line.semanticLabel,
               excludeSemantics: true,
-              child: Text(line.text, style: style, softWrap: wrap),
+              child: Text(shown, style: style, softWrap: wrap),
             )
-          : Text(
-              line.text.isEmpty ? ' ' : line.text,
-              style: style,
-              softWrap: wrap,
-            );
+          : Text(shown.isEmpty ? ' ' : shown, style: style, softWrap: wrap);
       return Container(
         color: line.highlight ? scheme.tertiaryContainer : null,
         child: Row(
@@ -79,8 +78,10 @@ class CodeView extends StatelessWidget {
       );
     }
 
+    // Every row is as wide as the widest one, so highlights span the whole
+    // listing instead of ending with the text of their line.
     Widget column = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [for (final line in lines) row(line)],
     );
     // One selection area for the whole listing: several lines can be
@@ -94,12 +95,27 @@ class CodeView extends StatelessWidget {
       ),
       padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
       width: double.infinity,
-      child: wrap
-          ? column
-          : SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: column,
-            ),
+      child: wrap ? column : FullWidthLines(child: column),
     );
   }
+}
+
+/// Scrolls [child] sideways when its lines are longer than the space, and
+/// makes it at least as wide as the space and as wide as its longest line,
+/// so that line backgrounds reach the edge.
+class FullWidthLines extends StatelessWidget {
+  const FullWidthLines({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) => SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(minWidth: constraints.maxWidth),
+        child: IntrinsicWidth(child: child),
+      ),
+    ),
+  );
 }

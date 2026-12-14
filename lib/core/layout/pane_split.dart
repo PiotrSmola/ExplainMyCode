@@ -4,8 +4,10 @@ import 'window_class.dart';
 
 /// Where a list-detail layout puts the boundary between its panes.
 ///
-/// Both panes are shown when the window is expanded or when a vertical fold
-/// or hinge separates it into two parts of at least [minPane] each. At such a
+/// Both panes are shown when the window is expanded and at least
+/// [minSplitHeight] tall, or when a vertical fold or hinge separates it into
+/// two parts of at least [minPane] each. A phone in landscape is wide but
+/// too short for two panes: it shows one, beside the navigation rail. At such a
 /// hinge the list ends where the hinge starts and the detail begins where it
 /// ends, so no pane lies across the fold. Otherwise the list takes
 /// [listFraction] of the layout, within [minList] and [maxList].
@@ -34,6 +36,7 @@ class PaneSplit {
   final bool atHinge;
 
   static const double minPane = 280;
+  static const double minSplitHeight = 480;
   static const double minList = 320;
   static const double maxList = 440;
   static const double listFraction = 0.4;
@@ -60,7 +63,8 @@ class PaneSplit {
 
   /// Whether a list-detail layout in this window shows both panes.
   static bool splits(Size window, List<DisplayFeature> features) =>
-      WindowClass.forWidth(window.width) == WindowClass.expanded ||
+      (WindowClass.forWidth(window.width) == WindowClass.expanded &&
+          window.height >= minSplitHeight) ||
       hinge(window, features) != null;
 
   /// Split of a layout that is [width] wide and starts [left] from the left

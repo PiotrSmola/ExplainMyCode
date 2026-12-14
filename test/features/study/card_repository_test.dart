@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:explain_my_code/core/background.dart';
 import 'package:explain_my_code/core/clock.dart';
@@ -10,6 +12,8 @@ import 'package:explain_my_code/features/study/data/card_repository.dart';
 import 'package:explain_my_code/features/study/domain/cards.dart';
 import 'package:explain_my_code/features/study/domain/fragments.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import 'package:explain_my_code/features/demo/sample_project.dart' as example;
 
 import '../../fixtures/samples.dart';
 import '../../helpers/fake_repo_source.dart';
@@ -115,6 +119,20 @@ void main() {
     },
   );
 
+  test('identical code in one file is counted once', () async {
+    const block =
+        'def area(width, height):\n'
+        '    total = width * height\n'
+        '    if total < 0:\n'
+        '        raise ValueError("negative")\n'
+        '    return total\n';
+    await storeVersion(library, 'c1', {'app.py': ('b1', '$block\n\n$block')});
+    final result = await cards.syncProject(42);
+    final stored = await db.select(db.cards).get();
+    expect(stored, isNotEmpty);
+    expect(result.added, stored.length);
+  });
+
   test('a loaded card carries its fragment and stays offline', () async {
     await storeVersion(library, 'c1', {'README.md': ('b1', markdownSample)});
     await cards.syncProject(42);
@@ -128,16 +146,65 @@ void main() {
   test('manual selections add cards that survive a resync', () async {
     await storeVersion(library, 'c1', {'NOTES': ('b1', plainSample)});
     await cards.syncProject(42);
-    final count = await cards.addManualCards(
+    final result = await cards.addManualCards(
       repoId: 42,
       path: 'NOTES',
       startLine: 2,
       endLine: 4,
     );
-    expect(count, greaterThan(0));
+    expect(result.created, greaterThan(0));
     final total = (await cards.watchProjectCards(42).first).length;
     await cards.syncProject(42);
     expect((await cards.watchProjectCards(42).first).length, total);
+  });
+
+  test('a selection that already has cards adds and changes nothing', () async {
+    const path = 'lib/shopping_list.dart';
+    await storeVersion(library, 'c1', {
+      path: ('b1', example.sampleFiles[path]!.trimLeft()),
+    });
+    await cards.syncProject(42);
+    Future<Map<String, (String, String)>> stored() async => {
+      for (final c in await db.select(db.cards).get())
+        c.cardId: (c.payload, c.status),
+    };
+    final before = await stored();
+
+    // Lines 7–13 hold the add method, which has automatic cards.
+    final again = await cards.addManualCards(
+      repoId: 42,
+      path: path,
+      startLine: 7,
+      endLine: 13,
+    );
+    expect(again.created, 0);
+    expect(again.existing, greaterThan(0));
+    expect(await stored(), before);
+
+    // Only an archived card for the same text comes back.
+    final target = (await db.select(db.cards).get()).firstWhere(
+      (c) => c.startLine == 7 && c.endLine == 13,
+    );
+    await cards.setStatus(target.cardId, 'archived');
+    final revived = await cards.addManualCards(
+      repoId: 42,
+      path: path,
+      startLine: 7,
+      endLine: 13,
+    );
+    expect(revived.created, 1);
+    expect(revived.existing, again.existing - 1);
+    expect((await cards.card(target.cardId))!.status, 'new');
+
+    final fresh = await cards.addManualCards(
+      repoId: 42,
+      path: path,
+      startLine: 2,
+      endLine: 5,
+    );
+    expect(fresh.created, greaterThan(0));
+    expect(fresh.existing, 0);
+    expect((await stored()).length, before.length + fresh.created);
   });
 
   group('large inputs', () {
@@ -175,6 +242,49 @@ void main() {
           if (c.path == 'lib/big.dart') c.cardId,
       }, expectedIds('lib/big.dart', big));
       expect(result.added, stored.length);
+    });
+
+    test('cards made while the project was deleted are not stored', () async {
+      final started = Completer<void>();
+      final release = Completer<void>();
+      Future<R> slow<R>(R Function() task) async {
+        started.complete();
+        await release.future;
+        return task();
+      }
+
+      cards = CardRepository(db, library, clock: clock, runner: slow);
+      await storeVersion(library, 'c1', {'lib/big.dart': ('b1', big)});
+      final sync = cards.syncProject(42);
+      await started.future;
+      await library.deleteProject(42);
+      release.complete();
+      expect((await sync).added, 0);
+      expect(await db.select(db.cards).get(), isEmpty);
+    });
+
+    test('syncs of one project run one after another', () async {
+      final release = Completer<void>();
+      final events = <String>[];
+      var runs = 0;
+      Future<R> slowFirst<R>(R Function() task) async {
+        final run = ++runs;
+        events.add('start $run');
+        if (run == 1) await release.future;
+        events.add('end $run');
+        return task();
+      }
+
+      cards = CardRepository(db, library, clock: clock, runner: slowFirst);
+      await storeVersion(library, 'c1', {'lib/big.dart': ('b1', big)});
+      final first = cards.syncProject(42);
+      final second = cards.syncProject(42);
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      release.complete();
+      final results = await Future.wait([first, second]);
+      expect(events, ['start 1', 'end 1', 'start 2', 'end 2']);
+      expect(results.first.added, greaterThan(0));
+      expect(results.last.added, 0);
     });
 
     test('the default runner generates in another isolate', () async {

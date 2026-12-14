@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:drift/drift.dart';
@@ -61,10 +62,29 @@ class CardRepository {
 
   static const _cardsPerBatch = 500;
 
+  /// The latest sync of each project, see [syncProject].
+  final _syncs = <int, Future<void>>{};
+
   /// Regenerates cards for every studied file of the active version.
   /// Unchanged fragments keep their schedule, even when they moved; cards
   /// whose text disappeared are archived, not deleted.
-  Future<CardSyncResult> syncProject(int repoId) async {
+  ///
+  /// Syncs of one project run one after another, so the last one requested
+  /// decides, for example after the language of a file changed twice.
+  Future<CardSyncResult> syncProject(int repoId) {
+    final previous = _syncs[repoId] ?? Future<void>.value();
+    final sync = previous.then((_) => _syncProject(repoId));
+    final done = sync.then<void>((_) {}, onError: (Object _) {});
+    _syncs[repoId] = done;
+    unawaited(
+      done.whenComplete(() {
+        if (identical(_syncs[repoId], done)) _syncs.remove(repoId);
+      }),
+    );
+    return sync;
+  }
+
+  Future<CardSyncResult> _syncProject(int repoId) async {
     final repo = await library.repository(repoId);
     final commit = repo?.activeCommit;
     if (repo == null || commit == null) return const CardSyncResult();
@@ -129,19 +149,22 @@ class CardRepository {
     );
   }
 
-  /// Adds cards for a range the user selected.
-  Future<int> addManualCards({
+  /// Adds cards for a range the user selected. [created] counts the cards
+  /// that were not there before; [existing] counts cards the range already
+  /// had, which stay exactly as they were.
+  Future<({int created, int existing})> addManualCards({
     required int repoId,
     required String path,
     required int startLine,
     required int endLine,
   }) async {
+    const nothing = (created: 0, existing: 0);
     final repo = await library.repository(repoId);
     final files = await library.studyFiles(repoId);
     final file = files.where((f) => f.path == path).firstOrNull;
-    if (repo?.activeCommit == null || file?.blobSha == null) return 0;
+    if (repo?.activeCommit == null || file?.blobSha == null) return nothing;
     final text = await library.sourceText(repoId, file!.blobSha!);
-    if (text == null) return 0;
+    if (text == null) return nothing;
     final drafts = await _generate(
       _GenerationJob(
         repoId: repoId,
@@ -151,15 +174,36 @@ class CardRepository {
         manualRange: (startLine, endLine),
       ),
     );
-    final r = await _store(
-      repoId,
-      repo!.activeCommit!,
-      path,
-      file.blobSha!,
-      drafts,
-      archiveMissing: false,
-    );
-    return r.added + r.kept;
+    if (drafts.isEmpty) return nothing;
+    // Card ids follow the text, so lines that already have a card, automatic
+    // or own, produce the same id. That card keeps its content; only an
+    // archived one may come back.
+    final existingIds =
+        await (db.selectOnly(db.cards)
+              ..addColumns([db.cards.cardId])
+              ..where(
+                db.cards.repoId.equals(repoId) &
+                    db.cards.path.equals(path) &
+                    db.cards.cardId.isIn([for (final d in drafts) d.cardId]) &
+                    db.cards.status.isNotIn(['archived']),
+              ))
+            .map((row) => row.read(db.cards.cardId)!)
+            .get();
+    final fresh = [
+      for (final d in drafts)
+        if (!existingIds.contains(d.cardId)) d,
+    ];
+    if (fresh.isNotEmpty) {
+      await _store(
+        repoId,
+        repo!.activeCommit!,
+        path,
+        file.blobSha!,
+        fresh,
+        archiveMissing: false,
+      );
+    }
+    return (created: fresh.length, existing: drafts.length - fresh.length);
   }
 
   /// Adds cards for parts of studied files that differ between two stored
@@ -233,7 +277,25 @@ class CardRepository {
     required bool archiveMissing,
   }) {
     final now = clock.now().toUtc();
+    // Identical code in one file gives the same card id: one card is stored
+    // and counted.
+    final seen = <String>{};
+    final unique = [
+      for (final d in drafts)
+        if (seen.add(d.cardId)) d,
+    ];
     return db.transaction(() async {
+      // Cards of a large file take a while: in the meantime the project may
+      // have moved to another version, stopped studying the file or been
+      // deleted. Only what is still studied gets cards.
+      final repo = await library.repository(repoId);
+      final studied =
+          await (db.select(db.studyFiles)
+                ..where((f) => f.repoId.equals(repoId) & f.path.equals(path)))
+              .getSingleOrNull();
+      if (repo?.activeCommit != commitSha || studied == null) {
+        return const CardSyncResult();
+      }
       final existing = await (db.select(
         db.cards,
       )..where((c) => c.repoId.equals(repoId) & c.path.equals(path))).get();
@@ -241,10 +303,10 @@ class CardRepository {
       var added = 0;
       // Cards are written in batches: a few round trips instead of one per
       // card, and the UI isolate can draw a frame between the batches.
-      for (var i = 0; i < drafts.length; i += _cardsPerBatch) {
+      for (var i = 0; i < unique.length; i += _cardsPerBatch) {
         final writes = <void Function(Batch)>[];
-        final end = math.min(i + _cardsPerBatch, drafts.length);
-        for (final d in drafts.sublist(i, end)) {
+        final end = math.min(i + _cardsPerBatch, unique.length);
+        for (final d in unique.sublist(i, end)) {
           final old = byId.remove(d.cardId);
           final payload = d.payload.toJson();
           if (old == null) {
@@ -323,7 +385,7 @@ class CardRepository {
       }
       return CardSyncResult(
         added: added,
-        kept: drafts.length - added,
+        kept: unique.length - added,
         archived: archive.length,
       );
     });

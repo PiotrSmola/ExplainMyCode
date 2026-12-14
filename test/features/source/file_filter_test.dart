@@ -111,6 +111,82 @@ void main() {
     expect(picked, isNot(contains('logo.png')));
   });
 
+  List<String> suggested(Map<String, int> sizes) => suggestFiles(
+    sizes.entries.map((e) => classifyEntry(blob(e.key, size: e.value))),
+  ).map((f) => f.path).toList();
+
+  test('suggestions prefer the implementation of a small package', () {
+    // sindresorhus/slugify 4.0.1: paths and sizes only.
+    final picked = suggested({
+      '.editorconfig': 175,
+      '.gitattributes': 19,
+      '.github/security.md': 175,
+      '.github/workflows/main.yml': 421,
+      '.gitignore': 23,
+      '.npmrc': 19,
+      'index.d.ts': 5609,
+      'index.js': 9037,
+      'license': 1117,
+      'overridable-replacements.js': 139,
+      'package.json': 1018,
+      'readme.md': 5908,
+      'test.js': 32184,
+    });
+    expect(picked.first, 'index.js');
+    expect(picked, ['index.js', 'index.d.ts', 'readme.md']);
+  });
+
+  test('suggestions prefer main modules to settings and re-exports', () {
+    // pallets/itsdangerous: paths and sizes only.
+    final picked = suggested({
+      '.devcontainer/devcontainer.json': 441,
+      '.devcontainer/on-create-command.sh': 445,
+      '.editorconfig': 233,
+      '.github/ISSUE_TEMPLATE/bug-report.md': 643,
+      '.github/pull_request_template.md': 822,
+      '.github/workflows/tests.yaml': 1794,
+      '.pre-commit-config.yaml': 629,
+      'CHANGES.rst': 8069,
+      'LICENSE.txt': 1475,
+      'README.md': 1529,
+      'docs/Makefile': 581,
+      'docs/concepts.rst': 5230,
+      'docs/conf.py': 1960,
+      'docs/index.rst': 1616,
+      'docs/serializer.rst': 3485,
+      'pyproject.toml': 4444,
+      'src/itsdangerous/__init__.py': 853,
+      'src/itsdangerous/_json.py': 473,
+      'src/itsdangerous/encoding.py': 1409,
+      'src/itsdangerous/exc.py': 3201,
+      'src/itsdangerous/serializer.py': 15563,
+      'src/itsdangerous/signer.py': 9647,
+      'src/itsdangerous/timed.py': 8087,
+      'src/itsdangerous/url_safe.py': 2505,
+      'tests/test_itsdangerous/test_signer.py': 3435,
+      'uv.lock': 162288,
+    });
+    expect(
+      picked,
+      containsAll([
+        'src/itsdangerous/serializer.py',
+        'src/itsdangerous/signer.py',
+      ]),
+    );
+    expect(picked, isNot(contains('docs/conf.py')));
+    expect(picked, isNot(contains('src/itsdangerous/__init__.py')));
+  });
+
+  test('a tiny file elsewhere does not beat the main code', () {
+    final picked = suggested({
+      'lib/core.dart': 6000,
+      'lib/parser.dart': 9000,
+      'lib/printer.dart': 4000,
+      'tool/run.dart': 175,
+    });
+    expect(picked, ['lib/core.dart', 'lib/parser.dart', 'lib/printer.dart']);
+  });
+
   test('suggestions score every file once and keep their order', () {
     const names = ['main.dart', 'util.py', 'README.md', 'app.ts', 'notes.txt'];
     final reads = [0];

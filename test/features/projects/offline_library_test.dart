@@ -50,9 +50,15 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Delete project and local data'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('confirm-delete')));
+    final confirm = find.byKey(const ValueKey('confirm-delete'));
+    expect(
+      tester.widget<FilledButton>(confirm).style!.backgroundColor!.resolve({}),
+      Theme.of(tester.element(confirm)).colorScheme.error,
+    );
+    await tester.tap(confirm);
     await tester.pumpAndSettle();
     expect(find.text('Your projects'), findsNothing);
+    expect(find.text('sample.app was deleted.'), findsOneWidget);
     final count = await db
         .customSelect('SELECT COUNT(*) AS c FROM sources')
         .getSingle();

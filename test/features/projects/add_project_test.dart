@@ -1,4 +1,9 @@
+import 'dart:async';
+
+import 'package:explain_my_code/core/cancel.dart';
 import 'package:explain_my_code/features/projects/data/repo_source.dart';
+import 'package:explain_my_code/features/projects/domain/repo_models.dart';
+import 'package:explain_my_code/features/projects/domain/repo_ref.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -15,6 +20,21 @@ Future<FakeRepoSource> pumpApp(
   final fake = source ?? FakeRepoSource(metadata: {sampleRepo: sampleMetadata});
   await pumpTestApp(tester, source: fake, db: db);
   return fake;
+}
+
+/// Counts metadata requests and holds them until [gate] completes.
+class GatedSource extends FakeRepoSource {
+  GatedSource() : super(metadata: {sampleRepo: sampleMetadata});
+
+  Completer<void>? gate;
+  var requests = 0;
+
+  @override
+  Future<RepoMetadata> metadata(RepoRef ref, {CancelToken? cancel}) async {
+    requests++;
+    await gate?.future;
+    return super.metadata(ref, cancel: cancel);
+  }
 }
 
 void main() {
@@ -89,5 +109,42 @@ void main() {
     await tester.tap(find.text('Try again'));
     await tester.pumpAndSettle();
     expect(find.textContaining('No connection'), findsOneWidget);
+  });
+
+  testWidgets('a retry shows progress and sends a single request', (
+    tester,
+  ) async {
+    final source = GatedSource()
+      ..error = const RepoSourceException(RepoErrorKind.server);
+    await pumpApp(tester, source: source);
+    await tester.enterText(
+      find.byKey(const ValueKey('repo-link')),
+      'github.com/octo-org/sample.app',
+    );
+    await tester.tap(find.byKey(const ValueKey('load')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('server error'), findsOneWidget);
+    expect(source.requests, 1);
+
+    source
+      ..error = null
+      ..gate = Completer<void>();
+    await tester.tap(find.text('Try again'));
+    await tester.pump();
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    final retry = find.ancestor(
+      of: find.text('Try again'),
+      matching: find.byWidgetPredicate((w) => w is ButtonStyleButton),
+    );
+    expect(tester.widget<ButtonStyleButton>(retry).onPressed, isNull);
+    await tester.tap(find.text('Try again'), warnIfMissed: false);
+    await tester.tap(find.text('Try again'), warnIfMissed: false);
+    await tester.pump();
+    expect(source.requests, 2);
+
+    source.gate!.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('sample.app'), findsOneWidget);
+    expect(source.requests, 2);
   });
 }

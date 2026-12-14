@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/theme.dart';
+import '../../../core/cancel.dart';
 import '../../../core/db/database.dart';
 import '../../../core/format.dart';
 import '../../../core/layout/readable_width.dart';
@@ -12,6 +13,8 @@ import '../../settings/settings.dart';
 import '../application/project_updater.dart';
 import '../application/providers.dart';
 import '../domain/line_diff.dart';
+import '../../source/domain/tabs.dart';
+import '../../source/ui/code_view.dart';
 
 /// Checks for a newer version and reports what happened.
 Future<void> checkForUpdates(
@@ -22,12 +25,17 @@ Future<void> checkForUpdates(
   final t = Strings.of(context)!;
   final messenger = ScaffoldMessenger.of(context);
   final navigator = Navigator.of(context);
+  final updater = ref.read(updaterProvider);
+  final cancel = CancelToken();
   var open = true;
   showDialog<void>(
     context: context,
     barrierDismissible: false,
     builder: (context) => PopScope(
-      canPop: false,
+      // Back stops the check like Cancel does.
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) cancel.cancel();
+      },
       child: AlertDialog(
         content: Row(
           children: [
@@ -36,15 +44,25 @@ Future<void> checkForUpdates(
             Expanded(child: Text(t.checkingUpdates)),
           ],
         ),
+        actions: [
+          TextButton(
+            key: const ValueKey('cancel-update'),
+            onPressed: () {
+              cancel.cancel();
+              Navigator.pop(context);
+            },
+            child: Text(t.cancel),
+          ),
+        ],
       ),
     ),
   ).whenComplete(() => open = false);
   void close() {
-    if (open) navigator.pop();
+    if (open && !cancel.isCancelled) navigator.pop();
   }
 
   try {
-    final result = await ref.read(updaterProvider).update(repo.repoId);
+    final result = await updater.update(repo.repoId, cancel: cancel);
     close();
     if (!context.mounted) return;
     switch (result.state) {
@@ -99,12 +117,16 @@ Future<void> checkForUpdates(
     }
   } on Object catch (error) {
     close();
-    if (!context.mounted) return;
+    // A cancelled check needs no message: the user stopped it.
+    if (cancel.isCancelled || !context.mounted) return;
     messenger.showSnackBar(SnackBar(content: Text(errorText(context, error))));
   }
 }
 
-/// Compares studied files between two stored versions.
+/// Compares studied files between two stored versions: by default [to] is
+/// the newest one and [from] the one stored before it. Pass the active
+/// version as [to]: an update that did not finish stores a newer version
+/// without switching to it.
 class ChangesScreen extends ConsumerStatefulWidget {
   const ChangesScreen({super.key, required this.repoId, this.from, this.to});
 
@@ -149,8 +171,20 @@ class _ChangesScreenState extends ConsumerState<ChangesScreen> {
       if (s.message != null) s.message!.split('\n').first,
     ].join(' • ');
     final shas = [for (final s in snapshots) s.commitSha];
-    final to = _to ?? (shas.contains(widget.to) ? widget.to! : shas[0]);
-    final from = _from ?? (shas.contains(widget.from) ? widget.from! : shas[1]);
+    var to = shas.contains(widget.to) ? widget.to! : shas[0];
+    var from = shas.contains(widget.from) ? widget.from : null;
+    if (from == null) {
+      final i = shas.indexOf(to);
+      if (i + 1 < shas.length) {
+        from = shas[i + 1];
+      } else {
+        // Nothing was stored before the oldest version: it is compared with
+        // the one stored after it.
+        (from, to) = (to, shas[i - 1]);
+      }
+    }
+    to = _to ?? to;
+    from = _from ?? from;
 
     Widget picker(
       String title,
@@ -284,10 +318,9 @@ class FileDiffScreen extends ConsumerWidget {
             return Card(
               margin: const EdgeInsets.only(bottom: 12),
               clipBehavior: Clip.antiAlias,
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
+              child: FullWidthLines(
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     for (final l in hunk.lines)
                       Semantics(
@@ -315,7 +348,7 @@ class FileDiffScreen extends ConsumerWidget {
                               DiffType.added => '+',
                               DiffType.removed => '-',
                               DiffType.same => ' ',
-                            }} ${l.text}',
+                            }} ${expandTabs(l.text)}',
                             style: style,
                             softWrap: false,
                           ),

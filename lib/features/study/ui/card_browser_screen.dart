@@ -4,7 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/db/database.dart';
 import '../../../core/layout/list_detail_layout.dart';
 import '../../../core/layout/readable_width.dart';
-import '../../../core/providers.dart';
+import '../../../core/now.dart';
 import '../../../l10n/strings.dart';
 import '../application/providers.dart';
 import '../domain/card_filter.dart';
@@ -96,7 +96,7 @@ class _CardBrowserScreenState extends ConsumerState<CardBrowserScreen> {
   Widget build(BuildContext context) {
     final t = Strings.of(context)!;
     final theme = Theme.of(context);
-    final now = ref.watch(clockProvider).now().toUtc();
+    final now = ref.watch(nowProvider).toUtc();
     final all = ref.watch(browsableCardsProvider(widget.repoId)).value;
     final cards = all ?? const <StudyCard>[];
     final kinds = {for (final c in cards) CardKind.values.byName(c.kind)};
@@ -107,6 +107,29 @@ class _CardBrowserScreenState extends ConsumerState<CardBrowserScreen> {
       kindLabel: (k) => cardKindLabel(t, k),
     );
     final ids = shown.map((c) => c.cardId).toList();
+    // The counts on the status chips follow the search and the kind.
+    final searched = filterCards(
+      cards,
+      _filter.copyWith(status: CardStatusFilter.all),
+      now: now,
+      kindLabel: (k) => cardKindLabel(t, k),
+    );
+    // Short windows, such as a phone in landscape, keep each group of chips
+    // on one line that scrolls sideways.
+    final short = MediaQuery.sizeOf(context).height < 480;
+    Widget chips(List<Widget> children) => short
+        ? SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                for (final (i, chip) in children.indexed) ...[
+                  if (i > 0) const SizedBox(width: 8),
+                  chip,
+                ],
+              ],
+            ),
+          )
+        : Wrap(spacing: 8, runSpacing: 4, children: children);
     final split = cards.isNotEmpty && ListDetailLayout.splits(context);
     final preview = _preview;
     final previewed = preview == null || !split
@@ -159,49 +182,52 @@ class _CardBrowserScreenState extends ConsumerState<CardBrowserScreen> {
                   SliverToBoxAdapter(
                     child: Padding(
                       padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                      child: Wrap(
-                        spacing: 8,
-                        runSpacing: 4,
-                        children: [
-                          for (final s in CardStatusFilter.values)
-                            ChoiceChip(
-                              key: ValueKey('filter-${s.name}'),
-                              label: Text(
-                                '${_statusLabel(t, s)} '
-                                '${cards.where((c) => matchesStatus(c, s, now)).length}',
-                              ),
-                              selected: _filter.status == s,
-                              onSelected: (_) => setState(
-                                () => _filter = _filter.copyWith(status: s),
-                              ),
+                      child: chips([
+                        for (final s in CardStatusFilter.values)
+                          ChoiceChip(
+                            key: ValueKey('filter-${s.name}'),
+                            label: Text(
+                              '${_statusLabel(t, s)} '
+                              '${searched.where((c) => matchesStatus(c, s, now)).length}',
                             ),
-                        ],
-                      ),
+                            // The colour shows the choice; a check mark would
+                            // make the chip wider and move the others.
+                            showCheckmark: false,
+                            selected: _filter.status == s,
+                            onSelected: (_) => setState(
+                              () => _filter = _filter.copyWith(status: s),
+                            ),
+                          ),
+                      ]),
                     ),
                   ),
                   if (kinds.length > 1)
                     SliverToBoxAdapter(
                       child: Padding(
                         padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
-                        child: Wrap(
-                          spacing: 8,
-                          runSpacing: 4,
-                          children: [
-                            for (final k in CardKind.values)
-                              if (kinds.contains(k))
-                                FilterChip(
-                                  key: ValueKey('kind-${k.name}'),
-                                  avatar: Icon(cardKindIcon(k), size: 18),
-                                  label: Text(cardKindLabel(t, k)),
-                                  selected: _filter.kind == k,
-                                  onSelected: (on) => setState(
-                                    () => _filter = on
-                                        ? _filter.copyWith(kind: k)
-                                        : _filter.copyWith(clearKind: true),
-                                  ),
+                        child: chips([
+                          for (final k in CardKind.values)
+                            if (kinds.contains(k))
+                              FilterChip(
+                                key: ValueKey('kind-${k.name}'),
+                                // A chosen kind shows a check mark in place of
+                                // its icon, so the chip keeps its width.
+                                avatar: Icon(
+                                  _filter.kind == k
+                                      ? Icons.check
+                                      : cardKindIcon(k),
+                                  size: 18,
                                 ),
-                          ],
-                        ),
+                                showCheckmark: false,
+                                label: Text(cardKindLabel(t, k)),
+                                selected: _filter.kind == k,
+                                onSelected: (on) => setState(
+                                  () => _filter = on
+                                      ? _filter.copyWith(kind: k)
+                                      : _filter.copyWith(clearKind: true),
+                                ),
+                              ),
+                        ]),
                       ),
                     ),
                   SliverToBoxAdapter(
@@ -308,6 +334,7 @@ class _CardTile extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final kind = CardKind.values.byName(card.kind);
     final flagged = card.status == 'flagged';
+    final payload = CardPayload.fromJson(card.payload);
     return ListTile(
       key: ValueKey('card-tile-${card.cardId}'),
       selected: selected,
@@ -320,7 +347,11 @@ class _CardTile extends StatelessWidget {
             : cardKindLabel(t, kind),
       ),
       subtitle: Text(
-        '${t.lineRange(card.startLine, card.endLine)} • ${CardPayload.fromJson(card.payload).label}',
+        // The part a locate card asks about is its answer: the list names
+        // only the line in question, as the card does.
+        kind == CardKind.locate && payload.probeLine != null
+            ? t.lineNumber(payload.probeLine!)
+            : '${t.lineRange(card.startLine, card.endLine)} • ${payload.label}',
         maxLines: 2,
         overflow: TextOverflow.ellipsis,
       ),
@@ -362,6 +393,9 @@ class _CardPreviewScreenState extends ConsumerState<CardPreviewScreen> {
   bool _revealed = false;
   int? _choice;
 
+  /// Set while a report or a restore is stored.
+  bool _flagging = false;
+
   void _go(int delta) {
     if (widget.onIndexChanged case final select?) {
       select(_index + delta);
@@ -375,12 +409,18 @@ class _CardPreviewScreenState extends ConsumerState<CardPreviewScreen> {
   }
 
   Future<void> _setFlag(String cardId, bool flagged) async {
+    if (_flagging) return;
     final t = Strings.of(context)!;
     final cards = ref.read(cardRepositoryProvider);
-    if (flagged) {
-      await cards.setStatus(cardId, 'flagged');
-    } else {
-      await cards.restore(cardId);
+    setState(() => _flagging = true);
+    try {
+      if (flagged) {
+        await cards.setStatus(cardId, 'flagged');
+      } else {
+        await cards.restore(cardId);
+      }
+    } finally {
+      if (mounted) setState(() => _flagging = false);
     }
     if (!mounted) return;
     ref.invalidate(loadedCardProvider(cardId));
@@ -407,13 +447,17 @@ class _CardPreviewScreenState extends ConsumerState<CardPreviewScreen> {
                     key: const ValueKey('restore-card'),
                     tooltip: t.restoreCard,
                     icon: const Icon(Icons.restore),
-                    onPressed: () => _setFlag(value.card.cardId, false),
+                    onPressed: _flagging
+                        ? null
+                        : () => _setFlag(value.card.cardId, false),
                   )
                 : IconButton(
                     key: const ValueKey('flag-card'),
                     tooltip: t.flagCard,
                     icon: const Icon(Icons.outlined_flag),
-                    onPressed: () => _setFlag(value.card.cardId, true),
+                    onPressed: _flagging
+                        ? null
+                        : () => _setFlag(value.card.cardId, true),
                   ),
         ],
       ),
@@ -427,6 +471,7 @@ class _CardPreviewScreenState extends ConsumerState<CardPreviewScreen> {
                 revealed: _revealed,
                 choice: _choice,
                 onChoice: (c) => setState(() => _choice = c),
+                graded: false,
               ),
               const SizedBox(height: 16),
               if (!_revealed)
@@ -463,6 +508,7 @@ class _CardPreviewScreenState extends ConsumerState<CardPreviewScreen> {
                       ? () => _go(1)
                       : null,
                   icon: const Icon(Icons.chevron_right),
+                  iconAlignment: IconAlignment.end,
                   label: Text(t.next, overflow: TextOverflow.ellipsis),
                 ),
               ),

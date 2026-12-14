@@ -2,7 +2,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/layout/readable_width.dart';
-import '../../../core/providers.dart';
+import '../../../core/now.dart';
+import '../../../core/opening.dart';
 import '../../../l10n/strings.dart';
 import '../../projects/application/providers.dart';
 import '../../projects/ui/projects_screen.dart';
@@ -21,11 +22,12 @@ class StudyTab extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final t = Strings.of(context)!;
     final theme = Theme.of(context);
-    final now = ref.watch(clockProvider).now().toUtc();
+    final now = ref.watch(nowProvider).toUtc();
     final candidates = ref.watch(candidatesProvider).value ?? const [];
     final projects = ref.watch(projectsProvider).value ?? const [];
     final active = ref.watch(activeSessionProvider).value;
     final size = ref.watch(settingsProvider.select((s) => s.sessionSize));
+    final opening = ref.watch(openingProvider);
     final counts = countToday(candidates, now);
     final available = counts.due + counts.fresh;
     final interviewable = [
@@ -69,21 +71,23 @@ class StudyTab extends ConsumerWidget {
                         children: [
                           TextButton(
                             key: const ValueKey('abandon-session'),
-                            onPressed: () => ref
-                                .read(sessionRepositoryProvider)
-                                .abandon(active.id),
+                            onPressed: () async {
+                              final sessions = ref.read(
+                                sessionRepositoryProvider,
+                              );
+                              if (await confirmEndSession(context)) {
+                                await sessions.abandon(active.id);
+                              }
+                            },
                             child: Text(t.endSession),
                           ),
                           FilledButton.icon(
                             key: const ValueKey('resume-session'),
                             icon: const Icon(Icons.play_arrow),
                             label: Text(t.resumeSession),
-                            onPressed: () => Navigator.of(context).push(
-                              MaterialPageRoute<void>(
-                                builder: (_) =>
-                                    SessionScreen(sessionId: active.id),
-                              ),
-                            ),
+                            onPressed: opening
+                                ? null
+                                : () => resumeSession(context, ref, active.id),
                           ),
                         ],
                       ),
@@ -105,39 +109,45 @@ class StudyTab extends ConsumerWidget {
                       '${t.reviewsDue(counts.due)} • '
                       '${t.newCards(counts.fresh)}',
                     ),
-                    const SizedBox(height: 16),
-                    FilledButton.icon(
-                      key: const ValueKey('start-session'),
-                      icon: const Icon(Icons.school_outlined),
-                      label: Text(
-                        t.startSession(available < size ? available : size),
-                      ),
-                      onPressed: available == 0
-                          ? null
-                          : () => startSession(context, ref),
-                    ),
-                    const SizedBox(height: 8),
-                    OutlinedButton.icon(
-                      key: const ValueKey('start-interview'),
-                      icon: const Icon(Icons.record_voice_over_outlined),
-                      label: Text(t.startInterview),
-                      onPressed: interviewable == 0
-                          ? null
-                          : () => startSession(context, ref, interview: true),
-                    ),
+                    // With nothing to study, say why instead of offering a
+                    // session of no cards.
                     if (available == 0) ...[
                       const SizedBox(height: 12),
                       Text(
+                        key: const ValueKey('nothing-to-study'),
                         projects.isEmpty ? t.noProjectsYet : t.noCardsToStudy,
-                        style: theme.textTheme.bodySmall,
+                      ),
+                    ] else ...[
+                      const SizedBox(height: 16),
+                      FilledButton.icon(
+                        key: const ValueKey('start-session'),
+                        icon: const Icon(Icons.school_outlined),
+                        label: Text(
+                          t.startSession(available < size ? available : size),
+                        ),
+                        onPressed: opening
+                            ? null
+                            : () => startSession(context, ref),
+                      ),
+                      const SizedBox(height: 8),
+                      OutlinedButton.icon(
+                        key: const ValueKey('start-interview'),
+                        icon: const Icon(Icons.record_voice_over_outlined),
+                        label: Text(t.startInterview),
+                        onPressed: interviewable == 0 || opening
+                            ? null
+                            : () => startSession(context, ref, interview: true),
                       ),
                     ],
                     if (projects.isEmpty) ...[
                       const SizedBox(height: 8),
                       OutlinedButton.icon(
+                        key: const ValueKey('study-try-example'),
                         icon: const Icon(Icons.school_outlined),
                         label: Text(t.tryExample),
-                        onPressed: () => openSampleProject(context, ref),
+                        onPressed: opening
+                            ? null
+                            : () => openSampleProject(context, ref),
                       ),
                     ],
                   ],
@@ -167,7 +177,7 @@ class StudyTab extends ConsumerWidget {
                       trailing: IconButton(
                         tooltip: t.studyProject,
                         icon: const Icon(Icons.play_circle_outline),
-                        onPressed: own.due + own.fresh == 0
+                        onPressed: own.due + own.fresh == 0 || opening
                             ? null
                             : () => startSession(context, ref, repoId: repoId),
                       ),

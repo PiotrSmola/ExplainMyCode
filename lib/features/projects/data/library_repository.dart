@@ -28,6 +28,7 @@ class StudyFileView {
     required this.blobSha,
     required this.available,
     required this.pinned,
+    this.setAside = false,
     this.size,
     this.languageOverride,
   });
@@ -40,6 +41,10 @@ class StudyFileView {
   /// Text is stored locally and can be studied offline.
   final bool available;
   final bool pinned;
+
+  /// The active version of the file cannot be studied (too large, empty or
+  /// not text), so its cards were left out when the project was updated.
+  final bool setAside;
   final int? size;
   final String? languageOverride;
 }
@@ -307,7 +312,13 @@ class LibraryRepository {
     return db
         .customSelect(
           'SELECT f.path, f.pinned, f.language_override, e.blob_sha, e.size, '
-          '(s.blob_sha IS NOT NULL) AS available '
+          '(s.blob_sha IS NOT NULL) AS available, '
+          // An update archives every card of a file it cannot store.
+          '(EXISTS (SELECT 1 FROM cards c '
+          '  WHERE c.repo_id = f.repo_id AND c.path = f.path) '
+          ' AND NOT EXISTS (SELECT 1 FROM cards c '
+          '  WHERE c.repo_id = f.repo_id AND c.path = f.path '
+          "    AND c.status <> 'archived')) AS set_aside "
           'FROM study_files f '
           'JOIN repositories r ON r.repo_id = f.repo_id '
           'LEFT JOIN entries e ON e.repo_id = f.repo_id '
@@ -315,7 +326,13 @@ class LibraryRepository {
           'LEFT JOIN sources s ON s.repo_id = f.repo_id AND s.blob_sha = e.blob_sha '
           'WHERE f.repo_id = ? ORDER BY f.path',
           variables: [Variable<int>(repoId)],
-          readsFrom: {db.studyFiles, db.repositories, db.entries, db.sources},
+          readsFrom: {
+            db.studyFiles,
+            db.repositories,
+            db.entries,
+            db.sources,
+            db.cards,
+          },
         )
         .watch()
         .map(
@@ -327,6 +344,7 @@ class LibraryRepository {
                 size: row.readNullable<int>('size'),
                 available: row.read<bool>('available'),
                 pinned: row.read<bool>('pinned'),
+                setAside: row.read<bool>('set_aside'),
                 languageOverride: row.readNullable<String>('language_override'),
               ),
           ],
