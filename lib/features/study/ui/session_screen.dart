@@ -215,19 +215,35 @@ class _SessionStepState extends ConsumerState<_SessionStep> {
   Future<void> _answer(Outcome outcome) async {
     if (_busy) return;
     setState(() => _busy = true);
-    await _leaveCard();
-    if (!mounted) return;
-    final stored = await ref
-        .read(sessionRepositoryProvider)
-        .answer(_session.id, _session.index, outcome);
-    if (!mounted) return;
-    if (outcome == Outcome.flag && stored) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(Strings.of(context)!.cardFlagged)));
+    final t = Strings.of(context)!;
+    final messenger = ScaffoldMessenger.of(context);
+    final sessions = ref.read(sessionRepositoryProvider);
+    final sessionId = _session.id;
+    final position = _session.index;
+    var stored = false;
+    try {
+      await _leaveCard();
+      if (!mounted) return;
+      stored = await sessions.answer(sessionId, position, outcome);
+    } catch (_) {
+      messenger.showSnackBar(SnackBar(content: Text(t.errorUnexpected)));
+    } finally {
+      // On success the session stream rebuilds this step with a new key.
+      if (!stored && mounted) setState(() => _busy = false);
     }
-    // On success the session stream rebuilds this step with a new key.
-    if (!stored) setState(() => _busy = false);
+    if (stored && outcome == Outcome.flag) {
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(t.cardFlagged),
+            action: SnackBarAction(
+              label: t.undo,
+              onPressed: () => sessions.undoFlag(sessionId, position),
+            ),
+          ),
+        );
+    }
   }
 
   Future<void> _editNote(String cardId) async {

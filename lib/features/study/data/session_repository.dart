@@ -323,6 +323,58 @@ class SessionRepository {
     }
   });
 
+  /// Takes back the report of the card at [position] while it is still the
+  /// last answer of the session: the review is removed, the card can be
+  /// studied again and the session shows it once more. Returns false when
+  /// the session moved on or another session was started since.
+  Future<bool> undoFlag(String sessionId, int position) => db.transaction(
+    () async {
+      final current = await session(sessionId);
+      if (current == null ||
+          current.row.status == 'abandoned' ||
+          current.index != position + 1) {
+        return false;
+      }
+      final review =
+          await (db.select(db.reviews)..where(
+                (r) =>
+                    r.sessionId.equals(sessionId) & r.position.equals(position),
+              ))
+              .getSingleOrNull();
+      final other =
+          await (db.select(db.sessions)..where(
+                (s) =>
+                    s.status.equals('active') &
+                    s.sessionId.equals(sessionId).not(),
+              ))
+              .get();
+      if (review == null ||
+          review.grade != Outcome.flag.name ||
+          other.isNotEmpty) {
+        return false;
+      }
+      await (db.delete(
+        db.reviews,
+      )..where((r) => r.reviewId.equals(review.reviewId))).go();
+      await db.customUpdate(
+        "UPDATE cards SET status = CASE WHEN reps > 0 THEN 'active' "
+        "ELSE 'new' END WHERE card_id = ? AND status = 'flagged'",
+        variables: [Variable.withString(review.cardId)],
+        updates: {db.cards},
+      );
+      await (db.update(
+        db.sessions,
+      )..where((s) => s.sessionId.equals(sessionId))).write(
+        SessionsCompanion(
+          currentIndex: Value(position),
+          status: const Value('active'),
+          finishedAtUtc: const Value(null),
+        ),
+      );
+      return true;
+    },
+  );
+
   Future<void> abandon(String sessionId) =>
       (db.update(db.sessions)..where(
             (s) => s.sessionId.equals(sessionId) & s.status.equals('active'),

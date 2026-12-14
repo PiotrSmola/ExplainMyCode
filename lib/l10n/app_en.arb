@@ -394,6 +394,7 @@
   "skip": "Skip",
   "flagCard": "Report a weak card",
   "cardFlagged": "The card will not appear in sessions any more.",
+  "undo": "Undo",
   "noteTitle": "Your note",
   "noteHint": "Write in your own words. Avoid pasting code.",
   "save": "Save",

@@ -171,6 +171,7 @@
   "skip": "Pomiń",
   "flagCard": "Zgłoś słabą kartę",
   "cardFlagged": "Karta nie będzie już pojawiać się w sesjach.",
+  "undo": "Cofnij",
   "noteTitle": "Twoja notatka",
   "noteHint": "Pisz własnymi słowami. Unikaj wklejania kodu.",
   "save": "Zapisz",
