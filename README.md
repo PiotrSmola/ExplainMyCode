@@ -2,14 +2,15 @@
 
 # ExplainMyCode
 
+<p align="center"><b><a href="https://github.com/PiotrSmola/ExplainMyCode/releases/download/v0.1.0-beta.2/explain-my-code-v0.1.0-beta.2.apk">⬇ Download the APK (0.1.0-beta.2)</a></b><br>
+<a href="https://github.com/PiotrSmola/ExplainMyCode/releases/download/v0.1.0-beta.2/explain-my-code-v0.1.0-beta.2.apk.sha256">SHA-256 checksum</a> · <a href="https://github.com/PiotrSmola/ExplainMyCode/releases/latest">latest release</a> · Android 7.0 or newer</p>
+
+> Beta, not yet tried on a physical phone: see [What has been tested](#what-has-been-tested).
+
 Study the code of any public GitHub repository on your Android phone. Paste a link, pick the files you
 want to understand and the app turns them into short exercises with spaced repetition. Cards are made on
 the phone from the text alone and work offline once the files are downloaded. Polish and English, no
 account, no ads, no analytics.
-
-**[Download the APK (0.1.0-beta.2)](https://github.com/PiotrSmola/ExplainMyCode/releases/download/v0.1.0-beta.2/explain-my-code-v0.1.0-beta.2.apk)** · [checksum](https://github.com/PiotrSmola/ExplainMyCode/releases/download/v0.1.0-beta.2/explain-my-code-v0.1.0-beta.2.apk.sha256) ·
-[all releases](https://github.com/PiotrSmola/ExplainMyCode/releases). Android 7.0 or newer; a beta that has
-not been tried on a physical phone yet, see [What has been tested](#what-has-been-tested).
 
 <p align="center"><img src="docs/screenshots/en_04_answer.png" alt="A card asking what a fragment does, with hints to check the answer and four grades" width="300"></p>
 
