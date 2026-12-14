@@ -2,6 +2,8 @@ import 'package:explain_my_code/core/cancel.dart';
 import 'package:explain_my_code/features/projects/data/repo_source.dart';
 import 'package:explain_my_code/features/projects/domain/repo_models.dart';
 import 'package:explain_my_code/features/projects/domain/repo_ref.dart';
+import 'package:explain_my_code/features/projects/ui/file_picker_screen.dart'
+    show cancelDelay;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -56,6 +58,15 @@ void main() {
     expect(find.text('Downloaded 0 of 2 files'), findsOneWidget);
     expect(find.byType(LinearProgressIndicator), findsOneWidget);
 
+    // Cancel sits where Download was: the second tap of a double tap does
+    // not stop the download.
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.tap(find.byKey(const ValueKey('cancel-download')));
+    await tester.pump();
+    expect(fake.cancelled, 0);
+    expect(find.text('Downloaded 0 of 2 files'), findsOneWidget);
+
+    await tester.pump(cancelDelay);
     await tester.tap(find.byKey(const ValueKey('cancel-download')));
     await tester.pumpAndSettle();
     expect(fake.cancelled, 1);

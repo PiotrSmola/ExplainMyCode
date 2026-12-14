@@ -225,21 +225,58 @@ void main() {
     expect(archived.map((c) => c.status).toSet(), {'archived'});
   });
 
-  for (final kind in [RepoErrorKind.tooLarge, RepoErrorKind.notFound]) {
-    test('a blob refused as ${kind.name} is set aside', () async {
-      final changed = '$markdownSample\nMore docs.\n';
-      newVersion({'app.py': pythonSample, 'README.md': changed});
-      source.refused[FakeRepoSource.shaFor(changed)] = kind;
+  test('a blob refused as too large is set aside', () async {
+    final changed = '$markdownSample\nMore docs.\n';
+    newVersion({'app.py': pythonSample, 'README.md': changed});
+    source.refused[FakeRepoSource.shaFor(changed)] = RepoErrorKind.tooLarge;
 
-      final r = await updater.update(42);
+    final r = await updater.update(42);
 
-      expect(r.state, UpdateState.updated);
-      expect(r.unstudyableFiles, 1);
-      expect(r.missingFiles, 0);
-      expect(await cardsOf('README.md'), isEmpty);
-      expect(await cardsOf('app.py'), isNotEmpty);
-    });
-  }
+    expect(r.state, UpdateState.updated);
+    expect(r.unstudyableFiles, 1);
+    expect(r.missingFiles, 0);
+    expect(await cardsOf('README.md'), isEmpty);
+    expect(await cardsOf('app.py'), isNotEmpty);
+  });
+
+  test('a blob that is not found keeps the previous version', () async {
+    // The repository is made private or deleted after its tree was listed,
+    // so GitHub answers every blob request with 404.
+    final app = '$pythonSample\n# more\n';
+    final readme = '$markdownSample\nMore docs.\n';
+    newVersion({'app.py': app, 'README.md': readme});
+    source.refused
+      ..[FakeRepoSource.shaFor(app)] = RepoErrorKind.notFound
+      ..[FakeRepoSource.shaFor(readme)] = RepoErrorKind.notFound;
+    final appCards = await cardsOf('app.py');
+    final readmeCards = await cardsOf('README.md');
+    source.calls.clear();
+
+    final r = await updater.update(42);
+
+    expect(r.state, UpdateState.partial);
+    expect(r.missingFiles, 2);
+    expect(r.unstudyableFiles, 0);
+    expect(r.stoppedBy?.kind, RepoErrorKind.notFound);
+    expect(
+      source.calls.where((c) => c.startsWith('blob')),
+      hasLength(1),
+      reason: 'the other blob would not be found either',
+    );
+    expect((await library.repository(42))!.activeCommit, 'a' * 40);
+    expect(await cardsOf('app.py'), hasLength(appCards.length));
+    expect(await cardsOf('README.md'), hasLength(readmeCards.length));
+
+    // The next check tries again instead of reporting the newest version.
+    source.refused.clear();
+    final retry = await updater.update(42);
+    expect(retry.state, UpdateState.updated);
+    expect(retry.changedFiles, 2);
+    expect(retry.unstudyableFiles, 0);
+    expect((await library.repository(42))!.activeCommit, 'b' * 40);
+    expect(await cardsOf('app.py'), isNotEmpty);
+    expect(await cardsOf('README.md'), isNotEmpty);
+  });
 
   test('a server error still keeps the previous version', () async {
     final changed = '$pythonSample\n# more\n';

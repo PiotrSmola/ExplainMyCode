@@ -413,20 +413,24 @@ class _SharedRequest {
     }
     _waiting++;
     final result = Completer<TransportResponse>();
-    response.then(
-      (value) {
-        if (!result.isCompleted) result.complete(value);
-      },
-      onError: (Object error, StackTrace stack) {
-        if (!result.isCompleted) result.completeError(error, stack);
-      },
-    );
-    token.whenCancelled.then((_) {
+    // Taken back when the request ends: a token can outlive many requests,
+    // and its listener would keep this request and its response in memory.
+    final stopListening = token.onCancel(() {
       if (result.isCompleted) return;
       result.completeError(const RepoSourceException(RepoErrorKind.cancelled));
       _waiting--;
       if (_waiting == 0 && !_kept) cancel.cancel();
     });
+    response.then(
+      (value) {
+        stopListening();
+        if (!result.isCompleted) result.complete(value);
+      },
+      onError: (Object error, StackTrace stack) {
+        stopListening();
+        if (!result.isCompleted) result.completeError(error, stack);
+      },
+    );
     return result.future;
   }
 }

@@ -133,7 +133,12 @@ class StudyTab extends ConsumerWidget {
                       OutlinedButton.icon(
                         key: const ValueKey('start-interview'),
                         icon: const Icon(Icons.record_voice_over_outlined),
-                        label: Text(t.startInterview),
+                        // On a narrow screen the part in brackets moves to
+                        // a second line as a whole.
+                        label: Text(
+                          t.startInterview,
+                          textAlign: TextAlign.center,
+                        ),
                         onPressed: interviewable == 0 || opening
                             ? null
                             : () => startSession(context, ref, interview: true),

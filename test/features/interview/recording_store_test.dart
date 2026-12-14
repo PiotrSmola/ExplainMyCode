@@ -1,17 +1,24 @@
 import 'dart:io';
 
 import 'package:explain_my_code/core/db/database.dart';
+import 'package:explain_my_code/core/error_reporting.dart';
 import 'package:explain_my_code/core/providers.dart';
-import 'package:explain_my_code/features/demo/sample_project.dart';
+import 'package:explain_my_code/features/demo/sample_project.dart'
+    show installSampleProject, sampleRepoId;
 import 'package:explain_my_code/features/interview/application/providers.dart';
 import 'package:explain_my_code/features/interview/data/recording_store.dart';
 import 'package:explain_my_code/features/projects/application/providers.dart';
 import 'package:explain_my_code/features/projects/data/library_repository.dart';
+import 'package:explain_my_code/features/projects/ui/project_screen.dart';
 import 'package:explain_my_code/features/study/data/card_repository.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 
+import '../../fixtures/samples.dart';
+import '../../helpers/fake_repo_source.dart';
 import '../../helpers/test_app.dart';
+import '../projects/file_picker_test.dart' show openPicker;
 
 void main() {
   late AppDatabase db;
@@ -136,4 +143,157 @@ void main() {
 
     expect(file.existsSync(), isFalse);
   });
+
+  group('a recording that cannot be deleted', () {
+    late List<String> reports;
+
+    setUp(() {
+      reports = [];
+      store = RecordingStore(
+        db,
+        () async => base,
+        reportError: (what, error) =>
+            reportHandledError(what, error, log: reports.add),
+      );
+    });
+
+    /// Writes a recording file with a fixed name.
+    Future<String> named(String name) async {
+      File(await store.absolutePath(name)).writeAsBytesSync([1, 2, 3]);
+      return name;
+    }
+
+    test('does not stop the other files from being deleted', () async {
+      final first = await named('answer-1.m4a');
+      final stuck = await named('answer-2.m4a');
+      final last = await named('answer-3.m4a');
+
+      await IOOverrides.runWithIOOverrides(
+        () => store.deleteFiles([first, stuck, last]),
+        _StuckFiles({stuck}),
+      );
+
+      expect(File(await store.absolutePath(first)).existsSync(), isFalse);
+      expect(File(await store.absolutePath(stuck)).existsSync(), isTrue);
+      expect(File(await store.absolutePath(last)).existsSync(), isFalse);
+      // Only the type is reported, never the file.
+      expect(reports, ['Deleting a recording failed: PathAccessException']);
+    });
+
+    test('does not stop a studied file from being removed', () async {
+      final library = LibraryRepository(
+        db,
+        deleteRecordings: store.deleteFiles,
+      );
+      final (path, file) = await recordForSampleCard(library);
+      final card = (await db.select(db.recordings).getSingle()).cardId;
+      final other = await named('answer-other.m4a');
+      await store.save(
+        relPath: other,
+        duration: const Duration(seconds: 5),
+        cardId: card,
+      );
+      final otherFile = File(await store.absolutePath(other));
+
+      await IOOverrides.runWithIOOverrides(
+        () => library.removeStudyFile(sampleRepoId, path),
+        _StuckFiles({file.uri.pathSegments.last}),
+      );
+
+      expect(await db.select(db.recordings).get(), isEmpty);
+      final studied = [
+        for (final f in await db.select(db.studyFiles).get()) f.path,
+      ];
+      expect(studied, isNot(contains(path)));
+      expect(otherFile.existsSync(), isFalse);
+      expect(reports, ['Deleting a recording failed: PathAccessException']);
+    });
+
+    testWidgets('does not keep a deleted project open', (tester) async {
+      final appDb = memoryDatabase();
+      final appStore = RecordingStore(
+        appDb,
+        () async => base,
+        reportError: (what, error) =>
+            reportHandledError(what, error, log: reports.add),
+      );
+      await pumpTestApp(
+        tester,
+        source: FakeRepoSource(
+          metadata: {sampleRepo: sampleMetadata},
+          files: {'app.py': pythonSample, 'README.md': markdownSample},
+        ),
+        db: appDb,
+        overrides: [recordingStoreProvider.overrideWithValue(appStore)],
+      );
+      await openPicker(tester);
+      await tester.tap(find.byKey(const ValueKey('download')));
+      await tester.pumpAndSettle();
+      final card = (await appDb.select(appDb.cards).get()).first;
+      for (final name in ['answer-1.m4a', 'answer-2.m4a']) {
+        await appStore.save(
+          relPath: await named(name),
+          duration: const Duration(seconds: 5),
+          cardId: card.cardId,
+        );
+      }
+
+      // The project is deleted where the first recording cannot be.
+      await IOOverrides.runWithIOOverrides(() async {
+        await tester.tap(find.byKey(const ValueKey('project-menu')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Delete project and local data'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('confirm-delete')));
+        await tester.pumpAndSettle();
+      }, _StuckFiles({'answer-1.m4a'}));
+
+      expect(find.byType(ProjectScreen), findsNothing);
+      expect(find.text('sample.app was deleted.'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      expect(await appDb.select(appDb.recordings).get(), isEmpty);
+      expect(
+        File(await store.absolutePath('answer-2.m4a')).existsSync(),
+        isFalse,
+      );
+      expect(reports, ['Deleting a recording failed: PathAccessException']);
+      await tearDownApp(tester, appDb);
+    });
+  });
+}
+
+/// Makes the recordings named in [stuck] impossible to delete, like files
+/// that the system refuses to remove.
+final class _StuckFiles extends IOOverrides {
+  _StuckFiles(this.stuck);
+
+  final Set<String> stuck;
+
+  @override
+  File createFile(String path) {
+    final file = super.createFile(path);
+    return stuck.contains(file.uri.pathSegments.last) ? _StuckFile(file) : file;
+  }
+}
+
+class _StuckFile implements File {
+  _StuckFile(this._file);
+
+  final File _file;
+
+  @override
+  String get path => _file.path;
+
+  @override
+  bool existsSync() => _file.existsSync();
+
+  @override
+  void deleteSync({bool recursive = false}) => throw PathAccessException(
+    path,
+    const OSError('Permission denied', 13),
+    'Cannot delete file',
+  );
+
+  @override
+  Object? noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

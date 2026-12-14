@@ -92,4 +92,89 @@ void main() {
     expect(await outcome(call), fails(TransportFailure.cancelled));
     expect(requests, 0);
   });
+
+  group('a body that stalls after the headers', () {
+    late ServerSocket stalling;
+    late Uri stallingUri;
+    late Completer<void> answered;
+    late Completer<void> closed;
+
+    setUp(() async {
+      answered = Completer<void>();
+      closed = Completer<void>();
+      stalling = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      stalling.listen((socket) {
+        void end([Object? _]) {
+          if (!closed.isCompleted) closed.complete();
+          socket.destroy();
+        }
+
+        socket.listen(
+          (_) async {
+            if (answered.isCompleted) return;
+            // Headers and the start of a 1000 byte body, then nothing more.
+            socket.write(
+              'HTTP/1.1 200 OK\r\n'
+              'Content-Type: application/json\r\n'
+              'Content-Length: 1000\r\n'
+              '\r\n'
+              '{"tree": [',
+            );
+            await socket.flush();
+            if (!answered.isCompleted) answered.complete();
+          },
+          onDone: end,
+          onError: end,
+        );
+      });
+      stallingUri = Uri.parse('http://127.0.0.1:${stalling.port}/tree');
+    });
+    tearDown(() => stalling.close());
+
+    /// Whether the client closes the connection soon.
+    Future<String> connection() => closed.future
+        .then((_) => 'closed')
+        .timeout(const Duration(seconds: 2), onTimeout: () => 'still open');
+
+    /// Gives the client time to read the headers and wait for the body.
+    Future<void> headersRead() async {
+      await answered.future;
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+    }
+
+    test('a cancel ends the call and closes the connection', () async {
+      final transport = IoHttpTransport();
+      addTearDown(transport.close);
+      final cancel = CancelToken();
+      final call = transport.get(
+        stallingUri,
+        const {},
+        maxBytes: 100000,
+        cancel: cancel,
+      );
+      await headersRead();
+      cancel.cancel();
+      expect(await outcome(call), fails(TransportFailure.cancelled));
+      expect(await connection(), 'closed');
+    });
+
+    test('the total timeout ends the call and closes the connection', () async {
+      final transport = IoHttpTransport(
+        totalTimeout: const Duration(milliseconds: 500),
+      );
+      addTearDown(transport.close);
+      final call = transport.get(stallingUri, const {}, maxBytes: 100000);
+      await headersRead();
+      expect(await outcome(call), fails(TransportFailure.timeout));
+      expect(await connection(), 'closed');
+    });
+
+    test('a body declared too large closes the connection', () async {
+      final transport = IoHttpTransport();
+      addTearDown(transport.close);
+      final call = transport.get(stallingUri, const {}, maxBytes: 100);
+      expect(await outcome(call), fails(TransportFailure.tooLarge));
+      expect(await connection(), 'closed');
+    });
+  });
 }

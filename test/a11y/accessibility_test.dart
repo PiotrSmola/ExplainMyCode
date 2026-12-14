@@ -126,6 +126,42 @@ void main() {
     );
   }
 
+  testWidgets('the title above the link field is a heading', (tester) async {
+    final semantics = tester.ensureSemantics();
+    final db = memoryDatabase();
+    await pumpTestApp(tester, source: FakeRepoSource(), db: db);
+    expect(
+      tester.getSemantics(find.text('Add a public repository')),
+      isSemantics(label: 'Add a public repository', isHeader: true),
+    );
+    final field = tester.getSemantics(find.byKey(const ValueKey('repo-link')));
+    expect(field.label, isNot(contains('Add a public repository')));
+    expect(field.label, isNot(contains('Copy the address')));
+    semantics.dispose();
+    await tearDownApp(tester, db);
+  });
+
+  testWidgets('progress tiles keep words whole with large text', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360 * 3, 640 * 3);
+    tester.view.devicePixelRatio = 3;
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final db = memoryDatabase();
+    await pumpTestApp(tester, source: FakeRepoSource(), db: db);
+    await _tap(tester, 'tab-progress');
+
+    // Each label stays on one line, as high as the shortest one.
+    final line = tester.getSize(find.text('New')).height;
+    for (final label in ['Rated today', 'Rated in total', 'In review']) {
+      expect(tester.getSize(find.text(label)).height, line, reason: label);
+    }
+    expect(tester.getSize(find.text('Reported')).height, line);
+    await tearDownApp(tester, db);
+  });
+
   testWidgets('large text on a narrow phone does not overflow', (tester) async {
     tester.view.physicalSize = const Size(320 * 3, 640 * 3);
     tester.view.devicePixelRatio = 3;

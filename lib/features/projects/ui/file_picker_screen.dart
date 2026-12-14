@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -17,6 +19,10 @@ import '../../source/ui/language_label.dart';
 
 /// How many files are downloaded in one go at the start.
 const maxFilesPerDownload = 3;
+
+/// How long Cancel ignores taps after it took the place of Download, longer
+/// than the gap between the taps of a double tap.
+const cancelDelay = Duration(milliseconds: 500);
 
 /// Called with the chosen files once the user confirms the download.
 /// [cancel] stops the download; [onProgress] follows the stored files.
@@ -80,6 +86,9 @@ class _FilePickerScreenState extends ConsumerState<FilePickerScreen> {
   CancelToken? _downloading;
   (int, int)? _progress;
 
+  /// Runs while Cancel ignores taps, see [_cancelFromButton].
+  Timer? _cancelReady;
+
   bool get _busy => _downloading != null;
 
   @override
@@ -92,6 +101,7 @@ class _FilePickerScreenState extends ConsumerState<FilePickerScreen> {
   void dispose() {
     _cancel.cancel();
     _downloading?.cancel();
+    _cancelReady?.cancel();
     super.dispose();
   }
 
@@ -214,6 +224,8 @@ class _FilePickerScreenState extends ConsumerState<FilePickerScreen> {
       _downloading = cancel;
       _progress = (0, files.length);
     });
+    _cancelReady?.cancel();
+    _cancelReady = Timer(cancelDelay, () {});
     try {
       await widget.onDownload(
         context,
@@ -238,6 +250,14 @@ class _FilePickerScreenState extends ConsumerState<FilePickerScreen> {
     final cancel = _downloading;
     if (cancel == null || cancel.isCancelled) return;
     setState(cancel.cancel);
+  }
+
+  /// Cancel takes the place of Download, so the second tap of a double tap
+  /// would stop the download it just started. The button waits a moment;
+  /// Back stops a download at any time.
+  void _cancelFromButton() {
+    if (_cancelReady?.isActive ?? false) return;
+    _cancelDownload();
   }
 
   bool get _belowHome => _dir.isNotEmpty && _dir != _home;
@@ -337,7 +357,7 @@ class _FilePickerScreenState extends ConsumerState<FilePickerScreen> {
                 onPressed: _selected.isEmpty || _busy ? null : _download,
                 onCancel: _downloading?.isCancelled ?? true
                     ? null
-                    : _cancelDownload,
+                    : _cancelFromButton,
               ),
       ),
     );
