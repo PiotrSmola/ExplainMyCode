@@ -67,7 +67,8 @@ void main() {
   }
 
   test('starting a session names the number of cards', () {
-    expect(pl.startSession(1), 'Zacznij sesję z 1 kartą');
+    // A no-break space keeps the one-letter word with the next one.
+    expect(pl.startSession(1), 'Zacznij sesję z\u00a01 kartą');
     expect(pl.startSession(3), 'Zacznij sesję: 3 karty');
     expect(pl.startSession(5), 'Zacznij sesję: 5 kart');
     expect(pl.startSession(12), 'Zacznij sesję: 12 kart');
