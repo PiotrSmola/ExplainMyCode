@@ -288,16 +288,17 @@ List<FileInfo> suggestFiles(Iterable<FileInfo> files, {int count = 3}) {
     return s;
   }
 
-  final candidates =
-      files
-          .where(
-            (f) => f.selectable && f.groups.isEmpty && f.entry.isRegularFile,
-          )
-          .toList()
-        ..sort((a, b) {
-          final byScore = score(b).compareTo(score(a));
-          return byScore != 0 ? byScore : a.path.compareTo(b.path);
-        });
+  // Each file is scored once: a complete tree can hold 100k files.
+  final ranked =
+      [
+        for (final f in files)
+          if (f.selectable && f.groups.isEmpty && f.entry.isRegularFile)
+            (file: f, score: score(f)),
+      ]..sort((a, b) {
+        final byScore = b.score.compareTo(a.score);
+        return byScore != 0 ? byScore : a.file.path.compareTo(b.file.path);
+      });
+  final candidates = [for (final r in ranked) r.file];
 
   final picked = <FileInfo>[];
   final usedDirs = <String>{};
