@@ -39,10 +39,15 @@ class CardView extends ConsumerWidget {
     required this.revealed,
     this.choice,
     this.onChoice,
+    this.graded = true,
   });
 
   final LoadedCard card;
   final bool revealed;
+
+  /// Whether the learner grades the card afterwards, as in a session. The
+  /// card preview has no grades.
+  final bool graded;
 
   /// Selected option of a locate card.
   final int? choice;
@@ -85,7 +90,11 @@ class CardView extends ConsumerWidget {
         ..._body(context, t, scale, wrap),
         if (revealed) ...[
           const SizedBox(height: 12),
-          _RevealFooter(card: card),
+          _RevealFooter(
+            key: ValueKey(card.card.cardId),
+            card: card,
+            graded: graded,
+          ),
         ],
       ],
     );
@@ -277,13 +286,24 @@ class CardView extends ConsumerWidget {
   }
 }
 
-class _RevealFooter extends ConsumerWidget {
-  const _RevealFooter({required this.card});
+class _RevealFooter extends ConsumerStatefulWidget {
+  const _RevealFooter({super.key, required this.card, required this.graded});
 
   final LoadedCard card;
+  final bool graded;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_RevealFooter> createState() => _RevealFooterState();
+}
+
+class _RevealFooterState extends ConsumerState<_RevealFooter> {
+  /// Self-check points the learner ticked off. They help while comparing
+  /// and are not stored.
+  final _ticked = <int>{};
+
+  @override
+  Widget build(BuildContext context) {
+    final card = widget.card;
     final t = Strings.of(context)!;
     final theme = Theme.of(context);
     final p = card.payload;
@@ -300,22 +320,25 @@ class _RevealFooter extends ConsumerWidget {
         if ((card.kind == CardKind.explain || card.kind == CardKind.change) &&
             hints.isNotEmpty) ...[
           Text(t.selfCheck, style: theme.textTheme.titleSmall),
-          for (final h in hints)
-            Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Icon(Icons.check_box_outline_blank, size: 18),
-                  const SizedBox(width: 8),
-                  Expanded(child: Text(_hintText(t, h))),
-                ],
+          for (final (i, h) in hints.indexed)
+            CheckboxListTile(
+              key: ValueKey('hint-$i'),
+              value: _ticked.contains(i),
+              onChanged: (on) => setState(
+                () => on == true ? _ticked.add(i) : _ticked.remove(i),
               ),
+              title: Text(_hintText(t, h)),
+              controlAffinity: ListTileControlAffinity.leading,
+              contentPadding: EdgeInsets.zero,
+              visualDensity: VisualDensity.compact,
             ),
           const SizedBox(height: 8),
         ],
         if (card.kind == CardKind.explain || card.kind == CardKind.section)
-          Text(t.compareYourAnswer, style: theme.textTheme.bodySmall),
+          Text(
+            widget.graded ? t.compareYourAnswer : t.compareYourExplanation,
+            style: theme.textTheme.bodySmall,
+          ),
         if (card.kind == CardKind.change)
           Text(t.proposeTest, style: theme.textTheme.bodySmall),
         if (!repo.builtIn)

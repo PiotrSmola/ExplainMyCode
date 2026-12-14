@@ -245,6 +245,7 @@
   "languageText": "Text",
   "languageIgnoreRules": "Ignore rules",
   "compareYourAnswer": "Compare it with your own explanation and grade yourself honestly.",
+  "compareYourExplanation": "Compare it with your own explanation.",
   "openOnGitHub": "Open this version on GitHub",
   "cannotOpenLink": "The link could not be opened.",
   "qRecall": "Which line is missing?",

@@ -427,6 +427,7 @@ class _CardPreviewScreenState extends ConsumerState<CardPreviewScreen> {
                 revealed: _revealed,
                 choice: _choice,
                 onChoice: (c) => setState(() => _choice = c),
+                graded: false,
               ),
               const SizedBox(height: 16),
               if (!_revealed)
