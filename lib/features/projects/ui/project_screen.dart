@@ -105,7 +105,14 @@ class ProjectScreen extends ConsumerWidget {
             Text(t.studyFiles, style: Theme.of(context).textTheme.titleMedium),
             const SizedBox(height: 4),
             if (files.isEmpty) Text(t.noStudyFiles),
-            for (final file in files) _StudyFileTile(repo: repo, file: file),
+            for (final file in files)
+              _StudyFileTile(
+                // A download or language change in progress stays with its
+                // file when the list changes.
+                key: ValueKey(file.path),
+                repo: repo,
+                file: file,
+              ),
           ],
         ),
       ),
@@ -229,7 +236,7 @@ class _ProjectHeader extends ConsumerWidget {
 }
 
 class _StudyFileTile extends ConsumerStatefulWidget {
-  const _StudyFileTile({required this.repo, required this.file});
+  const _StudyFileTile({super.key, required this.repo, required this.file});
 
   final Repository repo;
   final StudyFileView file;
