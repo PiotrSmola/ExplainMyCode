@@ -400,6 +400,17 @@
     }
   },
   "changeLanguage": "Change language",
+  "languageSet": "Language of {path}: {language}.",
+  "@languageSet": {
+    "placeholders": {
+      "language": {
+        "type": "String"
+      },
+      "path": {
+        "type": "String"
+      }
+    }
+  },
   "tabProjects": "Projects",
   "tabStudy": "Study",
   "tabProgress": "Progress",

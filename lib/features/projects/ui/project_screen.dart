@@ -241,6 +241,9 @@ class _StudyFileTile extends ConsumerStatefulWidget {
 class _StudyFileTileState extends ConsumerState<_StudyFileTile> {
   bool _downloading = false;
 
+  /// Cards are made again after the language of the file changed.
+  bool _syncing = false;
+
   /// Text removed by the offline data limit can be downloaded again.
   bool get _evicted {
     final file = widget.file;
@@ -305,7 +308,7 @@ class _StudyFileTileState extends ConsumerState<_StudyFileTile> {
     return ListTile(
       contentPadding: EdgeInsets.zero,
       // The status is in the subtitle; the icon only shows it.
-      leading: _downloading
+      leading: _downloading || _syncing
           ? const SizedBox.square(
               dimension: 24,
               child: Padding(
@@ -370,13 +373,32 @@ class _StudyFileTileState extends ConsumerState<_StudyFileTile> {
                   ],
                 ),
               );
-              if (chosen == null) return;
-              await library.setLanguageOverride(
-                repo.repoId,
-                file.path,
-                chosen.isEmpty ? null : chosen,
+              if (chosen == null || !context.mounted) return;
+              final messenger = ScaffoldMessenger.of(context);
+              final label = languageLabel(
+                t,
+                chosen.isEmpty
+                    ? detectLanguage(file.path)
+                    : languageById(chosen),
               );
-              await cards.syncProject(repo.repoId);
+              setState(() => _syncing = true);
+              try {
+                await library.setLanguageOverride(
+                  repo.repoId,
+                  file.path,
+                  chosen.isEmpty ? null : chosen,
+                );
+                await cards.syncProject(repo.repoId);
+                messenger.showSnackBar(
+                  SnackBar(content: Text(t.languageSet(label, file.path))),
+                );
+              } on Object {
+                messenger.showSnackBar(
+                  SnackBar(content: Text(t.errorUnexpected)),
+                );
+              } finally {
+                if (mounted) setState(() => _syncing = false);
+              }
           }
         },
         itemBuilder: (context) => [

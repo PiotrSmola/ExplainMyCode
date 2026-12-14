@@ -167,6 +167,7 @@
   "chooseLanguage": "Język tego pliku",
   "detectAutomatically": "Wykryj automatycznie ({language})",
   "changeLanguage": "Zmień język",
+  "languageSet": "Język pliku {path}: {language}.",
   "tabProjects": "Projekty",
   "tabStudy": "Nauka",
   "tabProgress": "Postęp",
