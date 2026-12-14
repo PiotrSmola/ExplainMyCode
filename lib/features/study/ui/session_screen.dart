@@ -401,9 +401,14 @@ class _GradeBar extends ConsumerWidget {
   final bool enabled;
   final ValueChanged<Outcome> onGrade;
 
+  /// Space around the text of a button, and between buttons.
+  static const _padding = 4.0;
+  static const _gap = 3.0;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = Strings.of(context)!;
+    final theme = Theme.of(context);
     final now = ref.watch(clockProvider).now();
     String hint(Grade grade) {
       final next = schedule(grade, step, now);
@@ -412,53 +417,117 @@ class _GradeBar extends ConsumerWidget {
       return days == 1 ? t.tomorrow : t.inDays(days);
     }
 
-    Widget button(Outcome outcome, String label, {bool primary = false}) {
-      final grade = outcome.grade!;
-      final child = Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
-          Text(
-            hint(grade),
-            style: Theme.of(context).textTheme.labelSmall,
-            maxLines: 1,
-          ),
-        ],
-      );
-      final onPressed = enabled ? () => onGrade(outcome) : null;
-      final style = ButtonStyle(
-        padding: const WidgetStatePropertyAll(
-          EdgeInsets.symmetric(horizontal: 4, vertical: 10),
-        ),
-        minimumSize: const WidgetStatePropertyAll(Size(48, 56)),
-      );
-      return Expanded(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 3),
-          child: primary
-              ? FilledButton(
-                  key: ValueKey('grade-${outcome.name}'),
-                  style: style,
-                  onPressed: onPressed,
-                  child: child,
-                )
-              : OutlinedButton(
-                  key: ValueKey('grade-${outcome.name}'),
-                  style: style,
-                  onPressed: onPressed,
-                  child: child,
-                ),
-        ),
-      );
-    }
+    final grades = [
+      (Outcome.again, t.gradeAgain),
+      (Outcome.hard, t.gradeHard),
+      (Outcome.good, t.gradeGood),
+      (Outcome.easy, t.gradeEasy),
+    ];
+    final labelStyle = theme.textTheme.labelLarge;
+    // Only the size of the small style: the colour comes from the button,
+    // so the hint is as readable as the label on a filled button.
+    final small = theme.textTheme.labelSmall;
+    final hintStyle = TextStyle(
+      fontSize: small?.fontSize,
+      fontWeight: small?.fontWeight,
+      letterSpacing: small?.letterSpacing,
+      height: small?.height,
+    );
 
-    return Row(
-      children: [
-        button(Outcome.again, t.gradeAgain),
-        button(Outcome.hard, t.gradeHard),
-        button(Outcome.good, t.gradeGood, primary: true),
-        button(Outcome.easy, t.gradeEasy),
-      ],
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final scaler = MediaQuery.textScalerOf(context);
+        final direction = Directionality.of(context);
+        double widthOf(String text, TextStyle? style) {
+          final painter = TextPainter(
+            text: TextSpan(text: text, style: style),
+            textDirection: direction,
+            textScaler: scaler,
+            maxLines: 1,
+          )..layout();
+          final width = painter.width;
+          painter.dispose();
+          return width;
+        }
+
+        var widest = 0.0;
+        for (final (outcome, label) in grades) {
+          for (final w in [
+            widthOf(label, labelStyle),
+            widthOf(hint(outcome.grade!), hintStyle),
+          ]) {
+            if (w > widest) widest = w;
+          }
+        }
+        // Four in a row while every label and hint fits on one line, for
+        // example with large text on a narrow phone; two rows of two
+        // otherwise, where the text may wrap.
+        final inRow =
+            widest + 2 * (_padding + _gap) + 2 <= constraints.maxWidth / 4;
+
+        Widget button(Outcome outcome, String label) {
+          final child = Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                label,
+                textAlign: TextAlign.center,
+                maxLines: inRow ? 1 : null,
+              ),
+              Text(
+                hint(outcome.grade!),
+                textAlign: TextAlign.center,
+                style: hintStyle,
+                maxLines: inRow ? 1 : null,
+              ),
+            ],
+          );
+          final onPressed = enabled ? () => onGrade(outcome) : null;
+          const style = ButtonStyle(
+            padding: WidgetStatePropertyAll(
+              EdgeInsets.symmetric(horizontal: _padding, vertical: 10),
+            ),
+            minimumSize: WidgetStatePropertyAll(Size(48, 56)),
+          );
+          return Expanded(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: _gap,
+                vertical: 2,
+              ),
+              child: outcome == Outcome.good
+                  ? FilledButton(
+                      key: ValueKey('grade-${outcome.name}'),
+                      style: style,
+                      onPressed: onPressed,
+                      child: child,
+                    )
+                  : OutlinedButton(
+                      key: ValueKey('grade-${outcome.name}'),
+                      style: style,
+                      onPressed: onPressed,
+                      child: child,
+                    ),
+            ),
+          );
+        }
+
+        final buttons = [for (final (o, label) in grades) button(o, label)];
+        if (inRow) return Row(children: buttons);
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final pair in [buttons.sublist(0, 2), buttons.sublist(2)])
+              // Both buttons of a row are as tall as the taller one.
+              IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: pair,
+                ),
+              ),
+          ],
+        );
+      },
     );
   }
 }
