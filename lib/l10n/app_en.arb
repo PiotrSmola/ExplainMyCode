@@ -81,6 +81,17 @@
   "suggested": "Suggested",
   "rootDirectory": "Repository root",
   "parentDirectory": "Up one level",
+  "leavePickerTitle": "Leave without downloading?",
+  "leavePickerBody": "{count, plural, =1{The file you chose will not be downloaded.} other{The {count} files you chose will not be downloaded.}}",
+  "@leavePickerBody": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "stay": "Stay",
+  "leave": "Leave",
   "directoryEmpty": "Nothing to show here with the current filters.",
   "fileCount": "{count, plural, =1{1 file} other{{count} files}}",
   "@fileCount": {

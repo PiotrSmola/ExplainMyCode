@@ -66,6 +66,12 @@ class _FilePickerScreenState extends ConsumerState<FilePickerScreen> {
   bool _empty = false;
   bool _loadingDir = false;
   String _dir = '';
+
+  /// Folder the picker opened with. Back goes up one level until here.
+  String _home = '';
+
+  /// The user changed the selection, so leaving asks first.
+  bool _touched = false;
   List<TreeEntry> _entries = const [];
   final _selected = <String, FileInfo>{};
   List<FileInfo> _suggested = const [];
@@ -131,7 +137,8 @@ class _FilePickerScreenState extends ConsumerState<FilePickerScreen> {
       final wanted = widget.preselect;
       if (wanted != null) {
         final slash = wanted.lastIndexOf('/');
-        await _open(slash < 0 ? '' : wanted.substring(0, slash));
+        _home = slash < 0 ? '' : wanted.substring(0, slash);
+        await _open(_home);
         if (!mounted) return;
         final match = browser.classifiedFiles().where((f) => f.path == wanted);
         setState(() {
@@ -166,6 +173,7 @@ class _FilePickerScreenState extends ConsumerState<FilePickerScreen> {
   void _toggle(FileInfo file) {
     final t = Strings.of(context)!;
     setState(() {
+      _touched = true;
       if (_selected.remove(file.path) != null) return;
       if (_selected.length >= maxFilesPerDownload) {
         ScaffoldMessenger.of(context)
@@ -212,6 +220,46 @@ class _FilePickerScreenState extends ConsumerState<FilePickerScreen> {
     setState(cancel.cancel);
   }
 
+  bool get _belowHome => _dir.isNotEmpty && _dir != _home;
+
+  bool get _asksToLeave => _touched && _selected.isNotEmpty;
+
+  /// Back stops a download, then goes up one folder at a time, and asks
+  /// before chosen files are left behind.
+  void _back() {
+    if (_busy) {
+      _cancelDownload();
+    } else if (_belowHome) {
+      if (!_loadingDir) _open(_parent(_dir));
+    } else {
+      _confirmLeave();
+    }
+  }
+
+  Future<void> _confirmLeave() async {
+    final t = Strings.of(context)!;
+    final leave = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(t.leavePickerTitle),
+        content: Text(t.leavePickerBody(_selected.length)),
+        actions: [
+          TextButton(
+            key: const ValueKey('stay-in-picker'),
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(t.stay),
+          ),
+          TextButton(
+            key: const ValueKey('leave-picker'),
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(t.leave),
+          ),
+        ],
+      ),
+    );
+    if (leave == true && mounted) Navigator.of(context).pop();
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = Strings.of(context)!;
@@ -239,10 +287,9 @@ class _FilePickerScreenState extends ConsumerState<FilePickerScreen> {
     }
 
     return PopScope(
-      canPop: !_busy,
-      // Back stops a running download, like its Cancel button.
+      canPop: !_busy && !_belowHome && !_asksToLeave,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) _cancelDownload();
+        if (!didPop) _back();
       },
       child: Scaffold(
         appBar: AppBar(
@@ -302,6 +349,9 @@ class _FilePickerScreenState extends ConsumerState<FilePickerScreen> {
     final textFiles = browser.classifiedFiles().where((f) => f.selectable);
 
     return ListView(
+      // Every folder starts at the top; going back up returns to the place
+      // in the parent folder.
+      key: PageStorageKey<String>('folder-$_dir'),
       padding: const EdgeInsets.only(bottom: 24),
       children: [
         if (!browser.complete)
@@ -343,11 +393,7 @@ class _FilePickerScreenState extends ConsumerState<FilePickerScreen> {
           ListTile(
             leading: const Icon(Icons.arrow_upward),
             title: Text(t.parentDirectory),
-            onTap: () => _open(
-              _dir.contains('/')
-                  ? _dir.substring(0, _dir.lastIndexOf('/'))
-                  : '',
-            ),
+            onTap: () => _open(_parent(_dir)),
           ),
         if (_loadingDir) const LinearProgressIndicator(),
         for (final d in dirs)
@@ -483,6 +529,9 @@ class _DownloadBar extends StatelessWidget {
     );
   }
 }
+
+String _parent(String dir) =>
+    dir.contains('/') ? dir.substring(0, dir.lastIndexOf('/')) : '';
 
 IconData _categoryIcon(FileCategory category) => switch (category) {
   FileCategory.code => Icons.code,
