@@ -67,8 +67,10 @@ class LibraryRepository {
 
   DateTime get _now => clock.now().toUtc();
 
-  Stream<List<ProjectSummary>> watchProjects() {
-    final now = Variable<DateTime>(_now);
+  /// Projects with their counts. Cards count as due when they are due at
+  /// [at], which defaults to now; the query does not move on with the clock.
+  Stream<List<ProjectSummary>> watchProjects({DateTime? at}) {
+    final now = Variable<DateTime>(at?.toUtc() ?? _now);
     return db
         .customSelect(
           'SELECT r.*, '

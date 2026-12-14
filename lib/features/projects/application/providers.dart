@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/cancel.dart';
 import '../../../core/db/database.dart';
 import '../../../core/net/http_transport.dart';
+import '../../../core/now.dart';
 import '../../../core/providers.dart';
 import '../data/github_rest_source.dart';
 import '../data/library_repository.dart';
@@ -61,9 +64,24 @@ final importerProvider = Provider<ProjectImporter>(
   ),
 );
 
-final projectsProvider = StreamProvider<List<ProjectSummary>>(
-  (ref) => ref.watch(libraryProvider).watchProjects(),
-);
+/// Projects with their counts. Due counts depend on the time, so the query
+/// starts again whenever [nowProvider] moves on, while the list stays shown.
+final projectsProvider = StreamProvider<List<ProjectSummary>>((ref) {
+  final library = ref.watch(libraryProvider);
+  final projects = StreamController<List<ProjectSummary>>();
+  StreamSubscription<List<ProjectSummary>>? query;
+  ref.listen<DateTime>(nowProvider, (_, now) {
+    query?.cancel();
+    query = library
+        .watchProjects(at: now)
+        .listen(projects.add, onError: projects.addError);
+  }, fireImmediately: true);
+  ref.onDispose(() {
+    query?.cancel();
+    projects.close();
+  });
+  return projects.stream;
+});
 
 final projectProvider = StreamProvider.family<Repository?, int>(
   (ref, repoId) => ref.watch(libraryProvider).watchRepository(repoId),
