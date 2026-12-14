@@ -186,6 +186,12 @@ Dane bezpośrednio z publicznego GitHub REST. Bez płatnych kluczy, przetwarzani
 
   **Odbiór.** Aktualizacja zachowuje powtórki. Link w README i podpis są sprawdzone. Brak płatnych zależności oraz sekretów.
 
+- [ ] **E11 • Duże ekrany i składaki**
+
+  Dopasuj układ do okna: dolny lub boczny pasek nawigacji, treść o czytelnej szerokości, lista projektów i kart obok szczegółów na szerokim ekranie i przy zgięciu.
+
+  **Odbiór.** Telefon pionowo i poziomo, zewnętrzny ekran Galaxy Z Fold, rozłożony Fold z zawiasem oraz tablet pionowo i poziomo działają w jasnym i ciemnym motywie bez przepełnień, a wszystkie akcje są osiągalne. Przy zawiasie lista i szczegóły dzielą się dokładnie na zgięciu. Tekst 200% na wąskim telefonie nie psuje układu, a telefon pionowo wygląda jak dotąd.
+
 ## Odbiór i prezentacja
 
 ### Próba generalna
