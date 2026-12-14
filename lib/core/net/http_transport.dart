@@ -44,7 +44,8 @@ class IoHttpTransport implements HttpTransport {
   IoHttpTransport({
     this.connectTimeout = const Duration(seconds: 15),
     this.totalTimeout = const Duration(seconds: 45),
-  }) : _client = HttpClient()
+    HttpClient? client,
+  }) : _client = (client ?? HttpClient())
          ..connectionTimeout = connectTimeout
          ..idleTimeout = const Duration(seconds: 15)
          ..autoUncompress = true;
@@ -63,31 +64,33 @@ class IoHttpTransport implements HttpTransport {
     if (cancel?.isCancelled ?? false) {
       throw const TransportException(TransportFailure.cancelled);
     }
-    HttpClientRequest? request;
-    var cancelled = false;
-    final sub = cancel?.whenCancelled.asStream().listen((_) {
-      cancelled = true;
-      request?.abort(const CancelledException());
-    });
+    final attempt = _Attempt();
+    final sub = cancel?.whenCancelled.asStream().listen(
+      (_) => attempt.stop(TransportFailure.cancelled),
+    );
+    final deadline = Timer(
+      totalTimeout,
+      () => attempt.stop(TransportFailure.timeout),
+    );
     try {
-      return await _perform(uri, headers, maxBytes, (r) => request = r).timeout(
-        totalTimeout,
-        onTimeout: () {
-          request?.abort(TimeoutException('total'));
-          throw const TransportException(TransportFailure.timeout);
-        },
-      );
+      // A cancel or the deadline ends the call at once, also while the
+      // connection is still being made and there is no request to abort.
+      return await Future.any([
+        _perform(uri, headers, maxBytes, attempt),
+        attempt.stopped,
+      ]);
     } on TransportException {
       rethrow;
     } on Object catch (error) {
-      if (cancelled) {
-        throw const TransportException(TransportFailure.cancelled);
+      if (attempt.failure case final failure?) {
+        throw TransportException(failure);
       }
       if (error is TimeoutException) {
         throw const TransportException(TransportFailure.timeout);
       }
       throw const TransportException(TransportFailure.network);
     } finally {
+      deadline.cancel();
       await sub?.cancel();
     }
   }
@@ -96,14 +99,16 @@ class IoHttpTransport implements HttpTransport {
     Uri uri,
     Map<String, String> headers,
     int maxBytes,
-    void Function(HttpClientRequest) onRequest,
+    _Attempt attempt,
   ) async {
     final request = await _client.getUrl(uri);
-    onRequest(request);
+    // Stopped while connecting: nothing is sent.
+    attempt.attach(request);
     request.followRedirects = false;
     request.persistentConnection = true;
     headers.forEach(request.headers.set);
     final response = await request.close();
+    attempt.check();
     final declared = response.contentLength;
     if (declared > maxBytes &&
         response.compressionState !=
@@ -113,12 +118,14 @@ class IoHttpTransport implements HttpTransport {
     }
     final builder = BytesBuilder(copy: false);
     await for (final chunk in response) {
+      attempt.check();
       if (builder.length + chunk.length > maxBytes) {
         request.abort();
         throw const TransportException(TransportFailure.tooLarge);
       }
       builder.add(chunk);
     }
+    attempt.check();
     final lowerHeaders = <String, String>{};
     response.headers.forEach((name, values) {
       lowerHeaders[name.toLowerCase()] = values.join(', ');
@@ -132,4 +139,38 @@ class IoHttpTransport implements HttpTransport {
 
   @override
   void close() => _client.close(force: true);
+}
+
+/// One GET that a cancel or the deadline can stop at any point.
+class _Attempt {
+  final _stopped = Completer<Never>();
+  HttpClientRequest? _request;
+
+  /// Why the request was stopped, if it was.
+  TransportFailure? failure;
+
+  /// Fails as soon as the request is stopped.
+  Future<Never> get stopped => _stopped.future;
+
+  void stop(TransportFailure reason) {
+    if (failure != null) return;
+    failure = reason;
+    _request?.abort(TransportException(reason));
+    _stopped.completeError(TransportException(reason));
+  }
+
+  /// Keeps [request] so that a later stop aborts it; aborts it at once
+  /// when the request was stopped while connecting.
+  void attach(HttpClientRequest request) {
+    _request = request;
+    check();
+  }
+
+  /// Throws, after aborting the request, when the request was stopped.
+  void check() {
+    final reason = failure;
+    if (reason == null) return;
+    _request?.abort(TransportException(reason));
+    throw TransportException(reason);
+  }
 }
