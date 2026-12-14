@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/layout/readable_width.dart';
 import '../../../l10n/strings.dart';
 import '../application/providers.dart';
 import '../domain/repo_models.dart';
@@ -26,35 +27,30 @@ class RepoPreviewScreen extends ConsumerWidget {
     final metadata = ref.watch(repoMetadataProvider(repo));
     return Scaffold(
       appBar: AppBar(title: Text(repo.fullName)),
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 640),
-            child: ListView(
-              padding: const EdgeInsets.all(16),
-              children: [
-                if (pointedInside) ...[
-                  NoticeCard(icon: Icons.info_outline, text: t.deepLinkNotice),
-                  const SizedBox(height: 12),
+      body: ReadableWidth(
+        child: ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            if (pointedInside) ...[
+              NoticeCard(icon: Icons.info_outline, text: t.deepLinkNotice),
+              const SizedBox(height: 12),
+            ],
+            switch (metadata) {
+              AsyncData(:final value) => Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  MetadataCard(metadata: value),
+                  const SizedBox(height: 16),
+                  _PreviewActions(metadata: value),
                 ],
-                switch (metadata) {
-                  AsyncData(:final value) => Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      MetadataCard(metadata: value),
-                      const SizedBox(height: 16),
-                      _PreviewActions(metadata: value),
-                    ],
-                  ),
-                  AsyncError(:final error) => ErrorPanel(
-                    message: errorText(context, error),
-                    onRetry: () => ref.invalidate(repoMetadataProvider(repo)),
-                  ),
-                  _ => LoadingPanel(label: t.loadingMetadata),
-                },
-              ],
-            ),
-          ),
+              ),
+              AsyncError(:final error) => ErrorPanel(
+                message: errorText(context, error),
+                onRetry: () => ref.invalidate(repoMetadataProvider(repo)),
+              ),
+              _ => LoadingPanel(label: t.loadingMetadata),
+            },
+          ],
         ),
       ),
     );

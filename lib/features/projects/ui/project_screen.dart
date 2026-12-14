@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/db/database.dart';
 import '../../../core/format.dart';
+import '../../../core/layout/readable_width.dart';
 import '../../../l10n/strings.dart';
 import '../../source/domain/language.dart';
 import '../../source/domain/source_text.dart';
@@ -91,27 +92,18 @@ class ProjectScreen extends ConsumerWidget {
               label: Text(t.addFiles),
               onPressed: () => openAddFiles(context, ref, repo),
             ),
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 720),
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
-              children: [
-                _ProjectHeader(repo: repo),
-                ProjectStudyPanel(repo: repo),
-                const SizedBox(height: 16),
-                Text(
-                  t.studyFiles,
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-                const SizedBox(height: 4),
-                if (files.isEmpty) Text(t.noStudyFiles),
-                for (final file in files)
-                  _StudyFileTile(repo: repo, file: file),
-              ],
-            ),
-          ),
+      body: ReadableWidth(
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+          children: [
+            _ProjectHeader(repo: repo),
+            ProjectStudyPanel(repo: repo),
+            const SizedBox(height: 16),
+            Text(t.studyFiles, style: Theme.of(context).textTheme.titleMedium),
+            const SizedBox(height: 4),
+            if (files.isEmpty) Text(t.noStudyFiles),
+            for (final file in files) _StudyFileTile(repo: repo, file: file),
+          ],
         ),
       ),
     );

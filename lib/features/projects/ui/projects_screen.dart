@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
+import '../../../core/layout/readable_width.dart';
 import '../../../l10n/strings.dart';
 import '../../demo/sample_project.dart';
 import '../../settings/settings_screen.dart';
@@ -23,26 +24,21 @@ class ProjectsScreen extends ConsumerWidget {
         title: Text(t.appTitle),
         actions: const [SettingsButton()],
       ),
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 640),
-            child: ListView(
-              padding: const EdgeInsets.all(16),
-              children: [
-                const AddProjectForm(),
-                const SizedBox(height: 24),
-                const ProjectList(),
-                const SizedBox(height: 16),
-                OutlinedButton.icon(
-                  key: const ValueKey('try-example'),
-                  icon: const Icon(Icons.school_outlined),
-                  label: Text(t.tryExample),
-                  onPressed: () => openSampleProject(context, ref),
-                ),
-              ],
+      body: ReadableWidth(
+        child: ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            const AddProjectForm(),
+            const SizedBox(height: 24),
+            const ProjectList(),
+            const SizedBox(height: 16),
+            OutlinedButton.icon(
+              key: const ValueKey('try-example'),
+              icon: const Icon(Icons.school_outlined),
+              label: Text(t.tryExample),
+              onPressed: () => openSampleProject(context, ref),
             ),
-          ),
+          ],
         ),
       ),
     );

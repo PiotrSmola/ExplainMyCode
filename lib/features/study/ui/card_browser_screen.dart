@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/db/database.dart';
+import '../../../core/layout/readable_width.dart';
 import '../../../core/providers.dart';
 import '../../../l10n/strings.dart';
 import '../application/providers.dart';
@@ -79,7 +80,8 @@ class _CardBrowserScreenState extends ConsumerState<CardBrowserScreen> {
 
     return Scaffold(
       appBar: AppBar(title: Text(t.allCards)),
-      body: SafeArea(
+      body: ReadableWidth(
+        maxWidth: ReadableWidth.list,
         child: all == null
             ? const Center(child: CircularProgressIndicator())
             : cards.isEmpty
@@ -341,7 +343,7 @@ class _CardPreviewScreenState extends ConsumerState<CardPreviewScreen> {
                   ),
         ],
       ),
-      body: SafeArea(
+      body: ReadableWidth(
         child: switch (loaded) {
           AsyncData(:final value?) => ListView(
             padding: const EdgeInsets.all(16),
@@ -367,26 +369,31 @@ class _CardPreviewScreenState extends ConsumerState<CardPreviewScreen> {
         },
       ),
       bottomNavigationBar: BottomAppBar(
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Flexible(
-              child: TextButton.icon(
-                key: const ValueKey('previous-card'),
-                onPressed: _index > 0 ? () => _go(-1) : null,
-                icon: const Icon(Icons.chevron_left),
-                label: Text(t.previous, overflow: TextOverflow.ellipsis),
+        child: ReadableWidth(
+          safeArea: false,
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Flexible(
+                child: TextButton.icon(
+                  key: const ValueKey('previous-card'),
+                  onPressed: _index > 0 ? () => _go(-1) : null,
+                  icon: const Icon(Icons.chevron_left),
+                  label: Text(t.previous, overflow: TextOverflow.ellipsis),
+                ),
               ),
-            ),
-            Flexible(
-              child: TextButton.icon(
-                key: const ValueKey('next-card'),
-                onPressed: _index < widget.ids.length - 1 ? () => _go(1) : null,
-                icon: const Icon(Icons.chevron_right),
-                label: Text(t.next, overflow: TextOverflow.ellipsis),
+              Flexible(
+                child: TextButton.icon(
+                  key: const ValueKey('next-card'),
+                  onPressed: _index < widget.ids.length - 1
+                      ? () => _go(1)
+                      : null,
+                  icon: const Icon(Icons.chevron_right),
+                  label: Text(t.next, overflow: TextOverflow.ellipsis),
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

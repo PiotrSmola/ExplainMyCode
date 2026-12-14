@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/theme.dart';
+import '../../../core/layout/readable_width.dart';
 import '../../../l10n/strings.dart';
 
 /// Full file listing with original line numbers, built lazily so that large
@@ -176,8 +177,8 @@ class _SourceViewerScreenState extends State<SourceViewerScreen> {
           ? null
           : Material(
               elevation: 3,
-              child: SafeArea(
-                top: false,
+              child: ReadableWidth(
+                maxWidth: ReadableWidth.code,
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
                   child: Row(
@@ -223,7 +224,8 @@ class _SourceViewerScreenState extends State<SourceViewerScreen> {
           ...widget.actions,
         ],
       ),
-      body: SafeArea(
+      body: ReadableWidth(
+        maxWidth: ReadableWidth.code,
         child: _wrap
             ? list
             : LayoutBuilder(

@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/layout/readable_width.dart';
 import '../../../l10n/strings.dart';
 import '../../projects/ui/project_screen.dart';
 import '../application/structure_providers.dart';
@@ -26,7 +27,8 @@ class ImportGraphScreen extends ConsumerWidget {
     final tree = ref.watch(projectTreeProvider(repoId)).value;
     return Scaffold(
       appBar: AppBar(title: Text(t.dependencies)),
-      body: SafeArea(
+      body: ReadableWidth(
+        maxWidth: ReadableWidth.list,
         child: switch (graph) {
           AsyncData(value: final g?) => _GraphBody(
             graph: g,
