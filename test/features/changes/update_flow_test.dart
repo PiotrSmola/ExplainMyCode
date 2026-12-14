@@ -1,3 +1,5 @@
+import 'package:explain_my_code/core/clock.dart';
+import 'package:explain_my_code/features/projects/data/repo_source.dart';
 import 'package:explain_my_code/features/projects/domain/repo_models.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -55,6 +57,59 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('return due <= today'), findsOneWidget);
     expect(find.textContaining('return due < today'), findsOneWidget);
+    await tearDownApp(tester, db);
+  });
+
+  testWidgets('versions are compared with the active one by default', (
+    tester,
+  ) async {
+    final db = memoryDatabase();
+    final clock = FixedClock(DateTime.utc(2026, 6, 1, 8));
+    final fake = FakeRepoSource(
+      metadata: {sampleRepo: sampleMetadata},
+      files: {'app.py': pythonSample, 'README.md': markdownSample},
+    );
+    await pumpTestApp(tester, source: fake, db: db, clock: clock);
+    await openPicker(tester);
+    await tester.tap(find.byKey(const ValueKey('download')));
+    await tester.pumpAndSettle();
+
+    Future<void> update(String sha, String extra) async {
+      clock.advance(const Duration(days: 1));
+      fake
+        ..files = {'app.py': '$pythonSample$extra', 'README.md': markdownSample}
+        ..headSha = sha * 40
+        ..treeSha = '${sha}0' * 20;
+      await tester.tap(find.byKey(const ValueKey('project-menu')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('check-updates')));
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+    }
+
+    await update('b', '\n# b\n');
+    // This version is stored, but its download fails: b stays active.
+    fake.blobError = const RepoSourceException(RepoErrorKind.rateLimited);
+    await update('d', '\n# d\n');
+
+    Finder version(String key, String sha) => find.descendant(
+      of: find.byKey(ValueKey(key)),
+      matching: find.textContaining(sha * 7),
+    );
+    await tester.tap(find.byKey(const ValueKey('project-menu')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('compare-versions')));
+    await tester.pumpAndSettle();
+    expect(version('to-version', 'b'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('from-version')),
+        matching: find.textContaining('c0ffee0'),
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('changed: +2 −0'), findsOneWidget);
     await tearDownApp(tester, db);
   });
 

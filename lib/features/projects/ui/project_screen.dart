@@ -64,7 +64,8 @@ class ProjectScreen extends ConsumerWidget {
               'update' => checkForUpdates(context, ref, repo),
               'compare' => Navigator.of(context).push(
                 MaterialPageRoute<void>(
-                  builder: (_) => ChangesScreen(repoId: repo.repoId),
+                  builder: (_) =>
+                      ChangesScreen(repoId: repo.repoId, to: repo.activeCommit),
                 ),
               ),
               _ => _confirmDelete(context, ref, repo),

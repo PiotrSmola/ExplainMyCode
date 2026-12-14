@@ -123,7 +123,10 @@ Future<void> checkForUpdates(
   }
 }
 
-/// Compares studied files between two stored versions.
+/// Compares studied files between two stored versions: by default [to] is
+/// the newest one and [from] the one stored before it. Pass the active
+/// version as [to]: an update that did not finish stores a newer version
+/// without switching to it.
 class ChangesScreen extends ConsumerStatefulWidget {
   const ChangesScreen({super.key, required this.repoId, this.from, this.to});
 
@@ -168,8 +171,20 @@ class _ChangesScreenState extends ConsumerState<ChangesScreen> {
       if (s.message != null) s.message!.split('\n').first,
     ].join(' • ');
     final shas = [for (final s in snapshots) s.commitSha];
-    final to = _to ?? (shas.contains(widget.to) ? widget.to! : shas[0]);
-    final from = _from ?? (shas.contains(widget.from) ? widget.from! : shas[1]);
+    var to = shas.contains(widget.to) ? widget.to! : shas[0];
+    var from = shas.contains(widget.from) ? widget.from : null;
+    if (from == null) {
+      final i = shas.indexOf(to);
+      if (i + 1 < shas.length) {
+        from = shas[i + 1];
+      } else {
+        // Nothing was stored before the oldest version: it is compared with
+        // the one stored after it.
+        (from, to) = (to, shas[i - 1]);
+      }
+    }
+    to = _to ?? to;
+    from = _from ?? from;
 
     Widget picker(
       String title,
