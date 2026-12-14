@@ -1,0 +1,76 @@
+import 'dart:ui';
+
+import 'window_class.dart';
+
+/// Where a list-detail layout puts the boundary between its panes.
+///
+/// Both panes are shown when the window is expanded or when a vertical fold
+/// or hinge divides it into two parts of at least [minPane] each. At such a
+/// hinge the list ends where the hinge starts and the detail begins where it
+/// ends, so no pane lies across the fold. Otherwise the list takes
+/// [listFraction] of the layout, within [minList] and [maxList].
+///
+/// Display features are given in window coordinates, so the layout passes the
+/// distance of its own left edge from the left edge of the window, for
+/// example the width of a navigation rail.
+class PaneSplit {
+  const PaneSplit({
+    required this.listWidth,
+    this.gap = 0,
+    this.atHinge = false,
+  });
+
+  /// Width of the list pane, measured from the left edge of the layout.
+  final double listWidth;
+
+  /// Width of the hinge between the panes; 0 for a fold or a plain divider.
+  final double gap;
+
+  /// Whether the panes meet at a fold or hinge.
+  final bool atHinge;
+
+  static const double minPane = 280;
+  static const double minList = 320;
+  static const double maxList = 440;
+  static const double listFraction = 0.4;
+
+  /// The vertical fold or hinge that leaves at least [minPane] of the window
+  /// on both sides. Cutouts and horizontal features are ignored.
+  static Rect? hinge(Size window, List<DisplayFeature> features) {
+    for (final feature in features) {
+      if (feature.type == DisplayFeatureType.cutout) continue;
+      final bounds = feature.bounds;
+      if (bounds.height < bounds.width) continue;
+      if (bounds.left >= minPane && window.width - bounds.right >= minPane) {
+        return bounds;
+      }
+    }
+    return null;
+  }
+
+  /// Whether a list-detail layout in this window shows both panes.
+  static bool splits(Size window, List<DisplayFeature> features) =>
+      WindowClass.forWidth(window.width) == WindowClass.expanded ||
+      hinge(window, features) != null;
+
+  /// Split of a layout that is [width] wide and starts [left] from the left
+  /// edge of the window.
+  static PaneSplit compute({
+    required double width,
+    required double left,
+    required Size window,
+    required List<DisplayFeature> features,
+  }) {
+    final bounds = hinge(window, features);
+    if (bounds != null && bounds.left > left && bounds.right < left + width) {
+      return PaneSplit(
+        listWidth: bounds.left - left,
+        gap: bounds.width,
+        atHinge: true,
+      );
+    }
+    return PaneSplit(
+      listWidth: (width * listFraction).clamp(minList, maxList).toDouble(),
+    );
+  }
+}
