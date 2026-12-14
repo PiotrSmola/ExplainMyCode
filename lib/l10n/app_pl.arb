@@ -87,6 +87,7 @@
   "snapshotLine": "Wersja {sha} gałęzi {branch} • zapisano {date}",
   "partialScope": "Z tego dużego repozytorium odczytano tylko wybrane katalogi.",
   "builtInExampleNote": "Wbudowany przykład napisany dla tej aplikacji. Działa offline.",
+  "exampleDescription": "Krótkie syntetyczne pliki dołączone do aplikacji, do ćwiczeń offline.",
   "fileMissingInVersion": "brak w tej wersji",
   "availableOffline": "dostępny offline",
   "notDownloaded": "nie pobrano",

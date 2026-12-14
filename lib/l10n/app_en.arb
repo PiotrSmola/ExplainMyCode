@@ -200,6 +200,10 @@
   },
   "partialScope": "Only some directories of this large repository were listed.",
   "builtInExampleNote": "Built-in example written for this app. It works offline.",
+  "exampleDescription": "Short synthetic files bundled with the app for offline practice.",
+  "@exampleDescription": {
+    "description": "Description of the built-in example project, shown instead of the stored English one."
+  },
   "fileMissingInVersion": "not in this version",
   "availableOffline": "available offline",
   "notDownloaded": "not downloaded",
