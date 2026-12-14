@@ -1,11 +1,9 @@
-import 'dart:io';
-
 import 'package:flutter/rendering.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../helpers/fake_repo_source.dart';
+import '../../helpers/fonts.dart';
 import '../../helpers/test_app.dart';
 
 const _numbers = [
@@ -59,21 +57,9 @@ void _expectWhole(
   }
 }
 
-/// Widths depend on the font, so the labels are measured in Roboto, the
-/// font of the theme on Android, instead of the square test font.
-Future<void> _loadRoboto() async {
-  final fonts =
-      '${Platform.environment['FLUTTER_ROOT']}/bin/cache/artifacts/material_fonts';
-  final loader = FontLoader('Roboto');
-  for (final name in ['Roboto-Regular.ttf', 'Roboto-Medium.ttf']) {
-    final bytes = File('$fonts/$name').readAsBytesSync();
-    loader.addFont(Future.value(ByteData.sublistView(bytes)));
-  }
-  await loader.load();
-}
-
 void main() {
-  setUpAll(_loadRoboto);
+  // Widths depend on the font.
+  setUpAll(loadRoboto);
 
   for (final scale in [1.0, 1.3]) {
     testWidgets('setting labels stay whole at 344 dp with text at $scale', (

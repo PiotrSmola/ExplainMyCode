@@ -502,7 +502,7 @@
   "addToStudy": "Add to study",
   "dependencies": "Dependencies",
   "importsUnsupported": "Imports of this language are not recognised. The file can still be studied as text.",
-  "importsCount": "{count, plural, =0{Imports} =1{Imports (1)} other{Imports ({count})}}",
+  "importsCount": "Imports ({count})",
   "@importsCount": {
     "placeholders": {
       "count": {
@@ -511,7 +511,7 @@
     }
   },
   "noImports": "No imports found.",
-  "importedBy": "{count, plural, =0{Imported by} other{Imported by ({count})}}",
+  "importedBy": "Imported by ({count})",
   "@importedBy": {
     "placeholders": {
       "count": {
@@ -527,6 +527,7 @@
       }
     }
   },
+  "notImported": "No stored file imports this file.",
   "lineNumber": "line {line}",
   "@lineNumber": {
     "placeholders": {
