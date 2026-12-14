@@ -120,14 +120,19 @@ jobs:
           APK: ${{ steps.version.outputs.apk }}
         run: |
           file=build/app/outputs/flutter-apk/app-release.apk
-          tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          if [ ! -x "$tools/apksigner" ]; then
+            tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)
+          fi
+          echo "Build tools: $tools"
           info=$("$tools/aapt" dump badging "$file")
           if [[ "$info" != *"versionCode='$CODE'"* || "$info" != *"versionName='$NAME'"* ]]; then
             echo "::error::The APK is not version $NAME ($CODE)."
             exit 1
           fi
           certs=$("$tools/apksigner" verify --print-certs "$file")
-          digest=$(printf '%s\n' "$certs" | awk '/Signer #1 certificate SHA-256 digest:/ {print $NF}')
+          printf '%s\n' "$certs"
+          digest=$(printf '%s\n' "$certs" | awk '/certificate SHA-256 digest:/ {print $NF; exit}')
           [ -n "$digest" ] || { echo "::error::The APK signature could not be read."; exit 1; }
           if [ -s "$RUNNER_TEMP/expected-certificate" ]; then
             if [ "$digest" != "$(cat "$RUNNER_TEMP/expected-certificate")" ]; then
