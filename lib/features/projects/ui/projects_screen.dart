@@ -147,9 +147,18 @@ class _AddProjectFormState extends State<AddProjectForm> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(t.addProjectTitle, style: theme.textTheme.titleLarge),
+        // Nodes of their own, so that a screen reader announces the title
+        // as a heading and does not read both with the text field.
+        Semantics(
+          container: true,
+          header: true,
+          child: Text(t.addProjectTitle, style: theme.textTheme.titleLarge),
+        ),
         const SizedBox(height: 4),
-        Text(t.addProjectHint, style: theme.textTheme.bodyMedium),
+        Semantics(
+          container: true,
+          child: Text(t.addProjectHint, style: theme.textTheme.bodyMedium),
+        ),
         const SizedBox(height: 12),
         TextField(
           key: const ValueKey('repo-link'),

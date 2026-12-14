@@ -126,6 +126,21 @@ void main() {
     );
   }
 
+  testWidgets('the title above the link field is a heading', (tester) async {
+    final semantics = tester.ensureSemantics();
+    final db = memoryDatabase();
+    await pumpTestApp(tester, source: FakeRepoSource(), db: db);
+    expect(
+      tester.getSemantics(find.text('Add a public repository')),
+      isSemantics(label: 'Add a public repository', isHeader: true),
+    );
+    final field = tester.getSemantics(find.byKey(const ValueKey('repo-link')));
+    expect(field.label, isNot(contains('Add a public repository')));
+    expect(field.label, isNot(contains('Copy the address')));
+    semantics.dispose();
+    await tearDownApp(tester, db);
+  });
+
   testWidgets('progress tiles keep words whole with large text', (
     tester,
   ) async {
