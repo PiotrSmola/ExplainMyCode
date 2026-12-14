@@ -301,6 +301,23 @@ void main() {
     expect((await library.snapshots(42)).single.commitSha, 'c2');
   });
 
+  test('stored text is counted in bytes', () async {
+    await library.saveSnapshot(
+      metadata: sampleMetadata,
+      head: head1,
+      entries: [entry('notes.md', 'blobN')],
+      complete: true,
+    );
+    // 17 characters, 26 bytes in UTF-8.
+    await library.saveSources(42, [
+      const DownloadedSource('notes.md', 'blobN', 'zażółć gęślą jaźń'),
+    ]);
+    expect(await library.cacheBytes(), 26);
+    // 8 characters, 24 bytes in UTF-8.
+    await library.cacheSource(42, 'blobJ', '日本語のテキスト');
+    expect(await library.cacheBytes(), 50);
+  });
+
   test('preferences round trip', () async {
     await library.setPreference('theme', 'dark');
     expect(await library.preference('theme'), 'dark');

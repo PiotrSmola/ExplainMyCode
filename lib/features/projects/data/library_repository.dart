@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:drift/drift.dart';
 
 import '../../../core/clock.dart';
@@ -217,7 +219,7 @@ class LibraryRepository {
                 repoId: repoId,
                 blobSha: s.blobSha,
                 content: s.text,
-                sizeBytes: s.text.length,
+                sizeBytes: utf8.encode(s.text).length,
                 fetchedAtUtc: now,
                 lastAccessUtc: now,
               ),
@@ -247,7 +249,7 @@ class LibraryRepository {
             repoId: repoId,
             blobSha: blobSha,
             content: text,
-            sizeBytes: text.length,
+            sizeBytes: utf8.encode(text).length,
             fetchedAtUtc: now,
             lastAccessUtc: now,
           ),
