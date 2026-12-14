@@ -13,6 +13,7 @@ import '../application/project_updater.dart';
 import '../application/providers.dart';
 import '../domain/line_diff.dart';
 import '../../source/domain/tabs.dart';
+import '../../source/ui/code_view.dart';
 
 /// Checks for a newer version and reports what happened.
 Future<void> checkForUpdates(
@@ -285,10 +286,9 @@ class FileDiffScreen extends ConsumerWidget {
             return Card(
               margin: const EdgeInsets.only(bottom: 12),
               clipBehavior: Clip.antiAlias,
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
+              child: FullWidthLines(
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     for (final l in hunk.lines)
                       Semantics(

@@ -56,4 +56,43 @@ void main() {
     expect(find.byType(SelectionArea), findsOneWidget);
     handle.dispose();
   });
+
+  testWidgets('a highlight spans the whole width of the listing', (
+    tester,
+  ) async {
+    Size highlightOf(String text) => tester.getSize(
+      find
+          .ancestor(of: find.text(text), matching: find.byType(Container))
+          .first,
+    );
+    for (final wrap in [false, true]) {
+      await tester.pumpWidget(
+        _host(
+          CodeView(
+            wrap: wrap,
+            lines: [
+              const CodeLine(1, 'short', highlight: true),
+              CodeLine(2, long),
+              const CodeLine(3, 'x', highlight: true),
+            ],
+          ),
+        ),
+      );
+      final width = highlightOf(long).width;
+      expect(highlightOf('short').width, width);
+      expect(highlightOf('x').width, width);
+      // The listing has 16 px of padding inside its 300 px.
+      expect(width, greaterThanOrEqualTo(300 - 16));
+    }
+
+    // Short lines still reach the right edge.
+    await tester.pumpWidget(
+      _host(
+        const CodeView(
+          lines: [CodeLine(1, 'a', highlight: true), CodeLine(2, 'bb')],
+        ),
+      ),
+    );
+    expect(highlightOf('a').width, 300 - 16);
+  });
 }

@@ -78,8 +78,10 @@ class CodeView extends StatelessWidget {
       );
     }
 
+    // Every row is as wide as the widest one, so highlights span the whole
+    // listing instead of ending with the text of their line.
     Widget column = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [for (final line in lines) row(line)],
     );
     // One selection area for the whole listing: several lines can be
@@ -93,12 +95,27 @@ class CodeView extends StatelessWidget {
       ),
       padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
       width: double.infinity,
-      child: wrap
-          ? column
-          : SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: column,
-            ),
+      child: wrap ? column : FullWidthLines(child: column),
     );
   }
+}
+
+/// Scrolls [child] sideways when its lines are longer than the space, and
+/// makes it at least as wide as the space and as wide as its longest line,
+/// so that line backgrounds reach the edge.
+class FullWidthLines extends StatelessWidget {
+  const FullWidthLines({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) => SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(minWidth: constraints.maxWidth),
+        child: IntrinsicWidth(child: child),
+      ),
+    ),
+  );
 }
