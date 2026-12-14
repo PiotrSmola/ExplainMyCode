@@ -40,7 +40,9 @@ void main() {
     List<String> ids(CardFilter f) =>
         filterCards(all, f, now: now).map((c) => c.cardId).toList();
 
-    expect(ids(const CardFilter()), isNot(contains(queue[2])));
+    // "All" means all: reported cards too.
+    expect(ids(const CardFilter()), hasLength(all.length));
+    expect(ids(const CardFilter()), contains(queue[2]));
     expect(ids(const CardFilter(status: CardStatusFilter.flagged)), [queue[2]]);
     expect(ids(const CardFilter(status: CardStatusFilter.learned)), [
       queue[0],

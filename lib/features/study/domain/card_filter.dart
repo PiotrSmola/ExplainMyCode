@@ -37,7 +37,7 @@ bool _isDue(StudyCard c, DateTime now) =>
 
 bool matchesStatus(StudyCard c, CardStatusFilter status, DateTime now) =>
     switch (status) {
-      CardStatusFilter.all => c.status != 'flagged',
+      CardStatusFilter.all => true,
       CardStatusFilter.due => _isDue(c, now),
       CardStatusFilter.fresh => c.status == 'new',
       CardStatusFilter.learned => c.status == 'active' && !_isDue(c, now),
