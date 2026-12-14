@@ -26,6 +26,25 @@
       }
     }
   },
+  "linkedFileNotSelectable": "{path} cannot be studied ({reason}), so it is not selected.",
+  "@linkedFileNotSelectable": {
+    "placeholders": {
+      "path": {
+        "type": "String"
+      },
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "linkedFileMissing": "{path} is not in the latest version of the default branch.",
+  "@linkedFileMissing": {
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
   "loadingMetadata": "Reading repository information…",
   "defaultBranch": "Default branch: {branch}",
   "@defaultBranch": {

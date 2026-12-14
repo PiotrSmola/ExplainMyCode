@@ -10,6 +10,7 @@ import 'package:explain_my_code/features/demo/sample_project.dart'
     show sampleRepoId;
 import 'package:explain_my_code/features/projects/data/repo_source.dart';
 import 'package:explain_my_code/features/projects/ui/project_screen.dart';
+import 'package:explain_my_code/features/structure/ui/import_graph_screen.dart';
 import 'package:explain_my_code/features/study/ui/card_browser_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -367,6 +368,11 @@ void main() {
     await _tapKey(tester, 'create-cards');
     expect(tester.takeException(), isNull);
     expect(find.byType(SnackBar), findsOneWidget);
+    // So do the file's dependencies, opened by the file and not the pane.
+    await _tapKey(tester, 'show-imports');
+    expect(tester.takeException(), isNull);
+    expect(find.byType(ImportGraphScreen), findsOneWidget);
+    await _back(tester);
 
     await _back(tester);
     expect(find.byType(NavigationBar), findsOneWidget);

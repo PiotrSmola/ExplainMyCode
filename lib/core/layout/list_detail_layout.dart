@@ -16,7 +16,9 @@ import 'snack_bars.dart';
 /// Each pane is usually a [Scaffold] with its own app bar. The detail pane
 /// has its own [ScaffoldMessenger], so its snack bars appear in that pane,
 /// above its bottom bar and floating button, and not in the list as well.
-/// Snack bars fit the pane that shows them, see [ReadableSnackBars].
+/// Give each detail a key of its own, such as the selected item, so that its
+/// messages close with it. Snack bars fit the pane that shows them, see
+/// [ReadableSnackBars].
 class ListDetailLayout extends StatefulWidget {
   const ListDetailLayout({super.key, required this.list, this.detail});
 
@@ -67,7 +69,14 @@ class _ListDetailLayoutState extends State<ListDetailLayout> {
           child: MediaQuery.removePadding(
             context: context,
             removeLeft: true,
-            child: ReadableSnackBars(child: ScaffoldMessenger(child: detail)),
+            child: ReadableSnackBars(
+              // A new selection starts without the messages of the previous
+              // one.
+              child: ScaffoldMessenger(
+                key: detail.key == null ? null : ValueKey(detail.key),
+                child: detail,
+              ),
+            ),
           ),
         ),
       ],

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:drift/drift.dart';
@@ -61,10 +62,29 @@ class CardRepository {
 
   static const _cardsPerBatch = 500;
 
+  /// The latest sync of each project, see [syncProject].
+  final _syncs = <int, Future<void>>{};
+
   /// Regenerates cards for every studied file of the active version.
   /// Unchanged fragments keep their schedule, even when they moved; cards
   /// whose text disappeared are archived, not deleted.
-  Future<CardSyncResult> syncProject(int repoId) async {
+  ///
+  /// Syncs of one project run one after another, so the last one requested
+  /// decides, for example after the language of a file changed twice.
+  Future<CardSyncResult> syncProject(int repoId) {
+    final previous = _syncs[repoId] ?? Future<void>.value();
+    final sync = previous.then((_) => _syncProject(repoId));
+    final done = sync.then<void>((_) {}, onError: (Object _) {});
+    _syncs[repoId] = done;
+    unawaited(
+      done.whenComplete(() {
+        if (identical(_syncs[repoId], done)) _syncs.remove(repoId);
+      }),
+    );
+    return sync;
+  }
+
+  Future<CardSyncResult> _syncProject(int repoId) async {
     final repo = await library.repository(repoId);
     final commit = repo?.activeCommit;
     if (repo == null || commit == null) return const CardSyncResult();
@@ -265,6 +285,17 @@ class CardRepository {
         if (seen.add(d.cardId)) d,
     ];
     return db.transaction(() async {
+      // Cards of a large file take a while: in the meantime the project may
+      // have moved to another version, stopped studying the file or been
+      // deleted. Only what is still studied gets cards.
+      final repo = await library.repository(repoId);
+      final studied =
+          await (db.select(db.studyFiles)
+                ..where((f) => f.repoId.equals(repoId) & f.path.equals(path)))
+              .getSingleOrNull();
+      if (repo?.activeCommit != commitSha || studied == null) {
+        return const CardSyncResult();
+      }
       final existing = await (db.select(
         db.cards,
       )..where((c) => c.repoId.equals(repoId) & c.path.equals(path))).get();

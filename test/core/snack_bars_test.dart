@@ -93,6 +93,28 @@ void main() {
     expect(detail.center.dx, (441 + 1280) / 2);
   });
 
+  testWidgets('another item beside the list starts without old messages', (
+    tester,
+  ) async {
+    _useWindow(tester, const Size(1280, 800));
+    Widget panes(String item) => ListDetailLayout(
+      list: _screen('list'),
+      detail: KeyedSubtree(key: ValueKey(item), child: _screen(item)),
+    );
+    await tester.pumpWidget(_app(panes('first')));
+    await _show(tester, 'first');
+
+    // The same item keeps its message, the next one does not show it.
+    await tester.pumpWidget(_app(panes('first')));
+    await tester.pumpAndSettle();
+    expect(find.text('first message'), findsOneWidget);
+    await tester.pumpWidget(_app(panes('second')));
+    await tester.pumpAndSettle();
+    expect(find.text('first message'), findsNothing);
+    await _show(tester, 'second');
+    expect(find.text('second message'), findsOneWidget);
+  });
+
   testWidgets('snack bars keep clear of a fold in the middle', (tester) async {
     _useWindow(tester, const Size(690, 830), halfOpen: true);
     await tester.pumpWidget(_app(_screen('window')));
