@@ -62,7 +62,7 @@ class _GraphBody extends ConsumerWidget {
         .where((e) => e.resolution == ImportResolution.internal)
         .toList();
 
-    void open(String target, {int? line}) {
+    void open(String target) {
       final tree = this.tree;
       if (tree == null) return;
       if (tree.available.contains(target)) {
@@ -74,6 +74,18 @@ class _GraphBody extends ConsumerWidget {
       } else if (!tree.repo.builtIn) {
         openAddFiles(context, ref, tree.repo, preselect: target);
       }
+    }
+
+    /// A button that opens [file] at the line of an import.
+    Widget? showLine(String file, int line) {
+      final tree = this.tree;
+      if (tree == null) return null;
+      return IconButton(
+        tooltip: t.showLine(line),
+        icon: const Icon(Icons.code),
+        onPressed: () =>
+            openStudyFile(context, ref, tree.repo, file, line: line),
+      );
     }
 
     return ListView(
@@ -128,6 +140,7 @@ class _GraphBody extends ConsumerWidget {
                   if (graph.cycles.contains(e.target)) t.importCycle,
                 ].join(' • '),
               ),
+              trailing: showLine(graph.path, e.line),
               onTap: e.target == null ? null : () => open(e.target!),
             ),
           const SizedBox(height: 16),
@@ -148,6 +161,7 @@ class _GraphBody extends ConsumerWidget {
               leading: const Icon(Icons.call_received),
               title: Text(e.source),
               subtitle: Text(t.lineNumber(e.line)),
+              trailing: showLine(e.source, e.line),
               onTap: () => open(e.source),
             ),
           if (graph.truncated) Text(t.graphTruncated(maxGraphNeighbours)),

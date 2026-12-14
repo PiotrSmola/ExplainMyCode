@@ -298,7 +298,7 @@
   "previous": "Previous",
   "next": "Next",
   "browseCards": "Browse cards",
-  "selectLinesHint": "Tap the first and the last line to make your own card.",
+  "selectLinesHint": "Tap the first and the last line, or touch and hold a line and drag, to make your own card.",
   "createCards": "Create cards",
   "selectionSize": "Select between 2 and 30 lines.",
   "cardsCreated": "{count, plural, =0{No card could be made from these lines.} =1{1 card created.} other{{count} cards created.}}",
@@ -517,6 +517,14 @@
   },
   "lineNumber": "line {line}",
   "@lineNumber": {
+    "placeholders": {
+      "line": {
+        "type": "int"
+      }
+    }
+  },
+  "showLine": "Show line {line}",
+  "@showLine": {
     "placeholders": {
       "line": {
         "type": "int"
