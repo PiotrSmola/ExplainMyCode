@@ -32,6 +32,11 @@ final loadedCardProvider = FutureProvider.autoDispose
       (ref, cardId) => ref.watch(cardRepositoryProvider).load(cardId),
     );
 
+/// The learner's own note on a card, if there is one.
+final cardNoteProvider = StreamProvider.autoDispose.family<Note?, String>(
+  (ref, cardId) => ref.watch(sessionRepositoryProvider).watchNote(cardId),
+);
+
 final sessionRepositoryProvider = Provider<SessionRepository>(
   (ref) => SessionRepository(
     ref.watch(databaseProvider),

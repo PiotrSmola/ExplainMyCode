@@ -450,6 +450,13 @@ class SessionRepository {
             ..limit(1))
           .getSingleOrNull();
 
+  Stream<Note?> watchNote(String cardId) =>
+      (db.select(db.notes)
+            ..where((n) => n.cardId.equals(cardId))
+            ..orderBy([(n) => OrderingTerm.desc(n.updatedAtUtc)])
+            ..limit(1))
+          .watchSingleOrNull();
+
   Future<void> saveNote(
     String cardId,
     String body, {

@@ -247,6 +247,8 @@ class _SessionStepState extends ConsumerState<_SessionStep> {
   }
 
   Future<void> _editNote(String cardId) async {
+    final t = Strings.of(context)!;
+    final messenger = ScaffoldMessenger.of(context);
     final repo = ref.read(sessionRepositoryProvider);
     final existing = await repo.note(cardId);
     if (!mounted) return;
@@ -254,9 +256,15 @@ class _SessionStepState extends ConsumerState<_SessionStep> {
       context: context,
       builder: (_) => _NoteDialog(initial: existing?.body ?? ''),
     );
-    if (body != null) {
-      await repo.saveNote(cardId, body, sessionId: _session.id);
-    }
+    if (body == null || body.trim() == (existing?.body ?? '')) return;
+    await repo.saveNote(cardId, body, sessionId: _session.id);
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(body.trim().isEmpty ? t.noteDeleted : t.noteSaved),
+        ),
+      );
   }
 
   @override
@@ -264,6 +272,7 @@ class _SessionStepState extends ConsumerState<_SessionStep> {
     final t = Strings.of(context)!;
     final cardId = _session.currentCardId!;
     final loaded = ref.watch(loadedCardProvider(cardId));
+    final hasNote = ref.watch(cardNoteProvider(cardId)).value != null;
     final total = _session.queue.length;
     // The recording lasts as long as the card is shown, also while the
     // panel is scrolled out of the list and rebuilt later.
@@ -286,8 +295,8 @@ class _SessionStepState extends ConsumerState<_SessionStep> {
           actions: [
             IconButton(
               key: const ValueKey('note'),
-              tooltip: t.addNote,
-              icon: const Icon(Icons.edit_note),
+              tooltip: hasNote ? t.editNote : t.addNote,
+              icon: Icon(hasNote ? Icons.sticky_note_2 : Icons.edit_note),
               onPressed: () => _editNote(cardId),
             ),
             PopupMenuButton<String>(
