@@ -77,6 +77,31 @@ void main() {
     await tearDownApp(tester, db);
   });
 
+  testWidgets('choosing files again reuses the file list', (tester) async {
+    db = memoryDatabase();
+    final fake = FakeRepoSource(
+      metadata: {sampleRepo: sampleMetadata},
+      files: {
+        'src/app.py': 'def main():\n    return 1\n',
+        'src/lib/util.py': 'def helper():\n    return 2\n',
+      },
+    );
+    await pumpTestApp(tester, source: fake, db: db);
+    await openPicker(tester);
+    await tapFolder(tester, 'src');
+    await back(tester);
+    await back(tester);
+    expect(picker, findsNothing);
+    final reads = fake.calls.where((c) => c.startsWith('tree')).length;
+
+    await tester.tap(find.byKey(const ValueKey('choose-files')));
+    await tester.pumpAndSettle();
+    await tapFolder(tester, 'src');
+    expect(find.text('lib'), findsOneWidget);
+    expect(fake.calls.where((c) => c.startsWith('tree')), hasLength(reads));
+    await tearDownApp(tester, db);
+  });
+
   testWidgets('leaving after changing the choice asks first', (tester) async {
     await open(tester, {
       'src/app.py': 'def main():\n    return 1\n',

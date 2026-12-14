@@ -139,3 +139,33 @@ class TreeBrowser {
       if (e.type != TreeEntryType.tree) classifyEntry(e),
   ];
 }
+
+/// File lists of the last few versions, so that choosing files again for
+/// the same version reads nothing twice: not the tree, not the folders
+/// opened before, and not a recursive tree that was already too large.
+class TreeBrowsers {
+  TreeBrowsers(this._source);
+
+  final RepoSource _source;
+  final _browsers = <String, TreeBrowser>{};
+
+  static const _kept = 2;
+
+  Future<TreeBrowser> open(
+    RepoRef repo,
+    RepoHead head, {
+    CancelToken? cancel,
+  }) async {
+    final key = '${repo.fullName.toLowerCase()}@${head.commitSha}';
+    // Most recently used last.
+    final known = _browsers.remove(key);
+    if (known != null) return _browsers[key] = known;
+    final browser = TreeBrowser(_source, repo, head);
+    await browser.load(cancel: cancel);
+    _browsers[key] = browser;
+    while (_browsers.length > _kept) {
+      _browsers.remove(_browsers.keys.first);
+    }
+    return browser;
+  }
+}

@@ -16,6 +16,7 @@ import '../../interview/application/providers.dart';
 import '../../settings/settings.dart';
 import '../../study/application/providers.dart';
 import 'project_importer.dart';
+import 'tree_browser.dart';
 
 /// The only gateway to the network. Tests override it with a fake.
 final repoSourceProvider = Provider<RepoSource>((ref) {
@@ -23,6 +24,10 @@ final repoSourceProvider = Provider<RepoSource>((ref) {
   ref.onDispose(source.close);
   return source;
 });
+
+final treeBrowsersProvider = Provider<TreeBrowsers>(
+  (ref) => TreeBrowsers(ref.watch(repoSourceProvider)),
+);
 
 /// Metadata of one repository. Leaving the screen cancels the request.
 final repoMetadataProvider = FutureProvider.autoDispose

@@ -103,6 +103,7 @@ class _FilePickerScreenState extends ConsumerState<FilePickerScreen> {
       _empty = false;
     });
     final source = ref.read(repoSourceProvider);
+    final browsers = ref.read(treeBrowsersProvider);
     try {
       final head =
           widget.head ??
@@ -116,8 +117,7 @@ class _FilePickerScreenState extends ConsumerState<FilePickerScreen> {
         setState(() => _empty = true);
         return;
       }
-      final browser = TreeBrowser(source, widget.repo, head);
-      await browser.load(cancel: _cancel);
+      final browser = await browsers.open(widget.repo, head, cancel: _cancel);
       final entries = await browser.list('', cancel: _cancel);
       if (!mounted) return;
       final suggested = suggestFiles(
