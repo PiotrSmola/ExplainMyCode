@@ -12,12 +12,16 @@ import 'home_shell.dart';
 import 'theme.dart';
 
 class ExplainMyCodeApp extends ConsumerWidget {
-  const ExplainMyCodeApp({super.key});
+  const ExplainMyCodeApp({super.key, this.scaffoldMessengerKey});
+
+  /// For messages that belong to no screen, such as one shown at start.
+  final GlobalKey<ScaffoldMessengerState>? scaffoldMessengerKey;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final settings = ref.watch(settingsProvider);
     return MaterialApp(
+      scaffoldMessengerKey: scaffoldMessengerKey,
       onGenerateTitle: (context) => Strings.of(context)!.appTitle,
       debugShowCheckedModeBanner: false,
       localizationsDelegates: const [

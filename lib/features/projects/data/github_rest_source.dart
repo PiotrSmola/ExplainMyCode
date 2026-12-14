@@ -49,7 +49,7 @@ class GitHubRestSource implements RepoSource {
   final GitHubLimits limits;
   final DateTime Function() _now;
 
-  final _inFlight = <String, Future<TransportResponse>>{};
+  final _inFlight = <String, _SharedRequest>{};
   final _etags = <String, (String, TransportResponse)>{};
   final _blobs = <String, Uint8List>{};
   RateLimitStatus? _rateLimit;
@@ -251,14 +251,26 @@ class GitHubRestSource implements RepoSource {
     CancelToken? cancel,
     bool conditional = false,
   }) {
+    if (cancel?.isCancelled ?? false) {
+      return Future.error(const RepoSourceException(RepoErrorKind.cancelled));
+    }
     final uri = Uri.https(apiHost, path, query.isEmpty ? null : query);
     final key = uri.toString();
-    final running = _inFlight[key];
-    if (running != null) return running;
-    final future = _sendFollowingRedirects(uri, maxBytes, cancel, conditional);
-    _inFlight[key] = future;
-    future.whenComplete(() => _inFlight.remove(key)).ignore();
-    return future;
+    var shared = _inFlight[key];
+    if (shared == null || shared.cancel.isCancelled) {
+      final created = shared = _SharedRequest();
+      created.response = _sendFollowingRedirects(
+        uri,
+        maxBytes,
+        created.cancel,
+        conditional,
+      );
+      _inFlight[key] = created;
+      created.response.whenComplete(() {
+        if (identical(_inFlight[key], created)) _inFlight.remove(key);
+      }).ignore();
+    }
+    return shared.join(cancel);
   }
 
   Future<TransportResponse> _sendFollowingRedirects(
@@ -319,12 +331,12 @@ class GitHubRestSource implements RepoSource {
         current = resolved;
         continue;
       }
-      throw _errorFor(status, response.headers);
+      throw _errorFor(status, response.headers, response.body);
     }
     throw const RepoSourceException(RepoErrorKind.invalidResponse);
   }
 
-  Exception _errorFor(int status, Map<String, String> headers) {
+  Exception _errorFor(int status, Map<String, String> headers, List<int> body) {
     final retryAt = _retryAt(headers);
     if (status == 409) return const _EmptyRepository();
     if (status == 404) {
@@ -338,6 +350,15 @@ class GitHubRestSource implements RepoSource {
         RepoErrorKind.rateLimited,
         status: status,
         retryAt: retryAt,
+      );
+    }
+    if (status == 403 && _mentionsRateLimit(body)) {
+      // A secondary rate limit can come with requests left and no
+      // retry-after; GitHub then asks to wait at least a minute.
+      return RepoSourceException(
+        RepoErrorKind.rateLimited,
+        status: status,
+        retryAt: _now().add(const Duration(minutes: 1)),
       );
     }
     if (status == 401 || status == 403 || status == 451) {
@@ -372,6 +393,44 @@ class GitHubRestSource implements RepoSource {
   }
 }
 
+/// A running request shared by every caller of the same URL. It has its own
+/// token: a caller that cancels stops only its own wait, and the request is
+/// cancelled once no caller waits for it any more.
+class _SharedRequest {
+  final cancel = CancelToken();
+  late final Future<TransportResponse> response;
+
+  /// Callers with a token that still wait.
+  var _waiting = 0;
+
+  /// Whether a caller without a token waits; it never leaves.
+  var _kept = false;
+
+  Future<TransportResponse> join(CancelToken? token) {
+    if (token == null) {
+      _kept = true;
+      return response;
+    }
+    _waiting++;
+    final result = Completer<TransportResponse>();
+    response.then(
+      (value) {
+        if (!result.isCompleted) result.complete(value);
+      },
+      onError: (Object error, StackTrace stack) {
+        if (!result.isCompleted) result.completeError(error, stack);
+      },
+    );
+    token.whenCancelled.then((_) {
+      if (result.isCompleted) return;
+      result.completeError(const RepoSourceException(RepoErrorKind.cancelled));
+      _waiting--;
+      if (_waiting == 0 && !_kept) cancel.cancel();
+    });
+    return result.future;
+  }
+}
+
 class _EmptyRepository implements Exception {
   const _EmptyRepository();
 }
@@ -381,6 +440,19 @@ Object? _decode(List<int> body) {
     return jsonDecode(utf8.decode(body));
   } on FormatException {
     throw const RepoSourceException(RepoErrorKind.invalidResponse);
+  }
+}
+
+/// Whether a small JSON error body says that a rate limit was hit. The
+/// message is only searched, never kept or logged.
+bool _mentionsRateLimit(List<int> body) {
+  if (body.length > 4096) return false;
+  try {
+    final json = jsonDecode(utf8.decode(body));
+    final message = json is Map ? json['message'] : null;
+    return message is String && message.toLowerCase().contains('rate limit');
+  } on FormatException {
+    return false;
   }
 }
 

@@ -1,3 +1,5 @@
+import 'dart:collection';
+
 import 'package:explain_my_code/core/cancel.dart';
 import 'package:explain_my_code/features/projects/application/tree_browser.dart';
 import 'package:explain_my_code/features/projects/domain/repo_models.dart';
@@ -47,6 +49,46 @@ class TruncatingSource extends FakeRepoSource {
   }
 }
 
+/// Tree entries that count how often they are read.
+class CountingEntries extends ListBase<TreeEntry> {
+  CountingEntries(this._entries);
+
+  final List<TreeEntry> _entries;
+  int reads = 0;
+
+  @override
+  int get length => _entries.length;
+
+  @override
+  set length(int value) => throw UnsupportedError('read only');
+
+  @override
+  TreeEntry operator [](int index) {
+    reads++;
+    return _entries[index];
+  }
+
+  @override
+  void operator []=(int index, TreeEntry value) =>
+      throw UnsupportedError('read only');
+}
+
+/// Returns the whole tree at once.
+class CompleteSource extends FakeRepoSource {
+  CompleteSource(this.entries) : super(files: {'x': 'y'});
+
+  final List<TreeEntry> entries;
+
+  @override
+  Future<RepoTree> tree(
+    RepoRef ref,
+    String treeSha, {
+    bool recursive = true,
+    String prefix = '',
+    CancelToken? cancel,
+  }) async => RepoTree(sha: treeSha, entries: entries, truncated: false);
+}
+
 void main() {
   test(
     'a truncated tree falls back to directories with correct prefixes',
@@ -90,5 +132,79 @@ void main() {
     expect((await browser.list('a')).map((e) => e.path), ['a/b', 'a/d.py']);
     expect(browser.fileCount('a'), 2);
     expect(source.calls.where((c) => c.startsWith('tree')), hasLength(1));
+  });
+
+  test('picker rebuilds do no work proportional to the whole tree', () async {
+    final entries = CountingEntries([
+      for (var d = 0; d < 20; d++)
+        TreeEntry(
+          path: 'pkg$d',
+          type: TreeEntryType.tree,
+          mode: '040000',
+          sha: 'tree$d',
+        ),
+      for (var i = 0; i < 2000; i++)
+        TreeEntry(
+          path: 'pkg${i % 20}/src/file$i.dart',
+          type: TreeEntryType.blob,
+          mode: '100644',
+          sha: 'blob$i',
+          size: 100,
+        ),
+    ]);
+    final browser = TreeBrowser(
+      CompleteSource(entries),
+      sampleRepo,
+      const RepoHead(commitSha: 'c', treeSha: 't'),
+    );
+    await browser.load();
+    final root = await browser.list('');
+    expect(root, hasLength(20));
+    // What the file picker does on every tap: all classified files once and
+    // the file count twice for each folder row.
+    for (var tap = 0; tap < 10; tap++) {
+      expect(browser.classifiedFiles().where((f) => f.selectable), isNotEmpty);
+      for (final dir in root) {
+        expect(browser.fileCount(dir.path), 100);
+        expect(browser.fileCount(dir.path), 100);
+      }
+    }
+    expect(browser.fileCount('pkg3/src'), 100);
+    expect(browser.fileCount('missing'), 0);
+    expect(
+      (await browser.list('pkg3/src')).map((e) => e.path),
+      everyElement(startsWith('pkg3/src/file')),
+    );
+    expect(
+      entries.reads,
+      lessThan(entries.length * 5),
+      reason: 'every entry is read a few times in total, not on every tap',
+    );
+    expect(
+      identical(browser.classifiedFiles(), browser.classifiedFiles()),
+      isTrue,
+    );
+  });
+
+  test('a partial tree classifies again only after a new folder', () async {
+    final browser = TreeBrowser(
+      TruncatingSource(),
+      sampleRepo,
+      const RepoHead(commitSha: 'c', treeSha: 'root'),
+    );
+    await browser.load();
+    final first = browser.classifiedFiles();
+    expect(first.map((f) => f.path), ['README.md']);
+    expect(identical(first, browser.classifiedFiles()), isTrue);
+    await browser.list('src');
+    expect(browser.classifiedFiles().map((f) => f.path), [
+      'README.md',
+      'src/app.py',
+    ]);
+    expect(browser.knownEntries.map((e) => e.path), [
+      'src',
+      'README.md',
+      'src/app.py',
+    ]);
   });
 }

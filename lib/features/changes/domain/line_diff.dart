@@ -73,23 +73,44 @@ class LineDiff {
 /// Above this many cells the middle part is not aligned (about 10 MB).
 const _maxCells = 2500000;
 
-/// Line diff of two texts. Lines are compared after removing trailing
-/// whitespace, so CRLF and trailing spaces do not count as changes.
-LineDiff diffLines(List<String> before, List<String> after) {
-  String key(String s) => s.trimRight();
+String _key(String line) => line.trimRight();
+
+/// Lengths of the common prefix and of the common suffix after it.
+(int, int) _commonEnds(List<String> before, List<String> after) {
   var prefix = 0;
   while (prefix < before.length &&
       prefix < after.length &&
-      key(before[prefix]) == key(after[prefix])) {
+      _key(before[prefix]) == _key(after[prefix])) {
     prefix++;
   }
   var suffix = 0;
   while (suffix < before.length - prefix &&
       suffix < after.length - prefix &&
-      key(before[before.length - 1 - suffix]) ==
-          key(after[after.length - 1 - suffix])) {
+      _key(before[before.length - 1 - suffix]) ==
+          _key(after[after.length - 1 - suffix])) {
     suffix++;
   }
+  return (prefix, suffix);
+}
+
+/// Diffs whose [diffCost] is above this run away from the UI isolate.
+const backgroundDiffCells = 250000;
+
+/// Table cells that [diffLines] fills to align the changed middle parts of
+/// [before] and [after]. Zero when that part is replaced as a whole, which
+/// is cheap. Lets callers move only expensive diffs off the UI isolate.
+int diffCost(List<String> before, List<String> after) {
+  final (prefix, suffix) = _commonEnds(before, after);
+  final cells =
+      (before.length - prefix - suffix + 1) *
+      (after.length - prefix - suffix + 1);
+  return cells <= _maxCells ? cells : 0;
+}
+
+/// Line diff of two texts. Lines are compared after removing trailing
+/// whitespace, so CRLF and trailing spaces do not count as changes.
+LineDiff diffLines(List<String> before, List<String> after) {
+  final (prefix, suffix) = _commonEnds(before, after);
   final a = before.sublist(prefix, before.length - suffix);
   final b = after.sublist(prefix, after.length - suffix);
   final out = <DiffLine>[
@@ -105,7 +126,7 @@ LineDiff diffLines(List<String> before, List<String> after) {
     final table = Int32List((n + 1) * w);
     for (var i = n - 1; i >= 0; i--) {
       for (var j = m - 1; j >= 0; j--) {
-        table[i * w + j] = key(a[i]) == key(b[j])
+        table[i * w + j] = _key(a[i]) == _key(b[j])
             ? table[(i + 1) * w + j + 1] + 1
             : math.max(table[(i + 1) * w + j], table[i * w + j + 1]);
       }
@@ -113,7 +134,7 @@ LineDiff diffLines(List<String> before, List<String> after) {
     var i = 0;
     var j = 0;
     while (i < n || j < m) {
-      if (i < n && j < m && key(a[i]) == key(b[j])) {
+      if (i < n && j < m && _key(a[i]) == _key(b[j])) {
         out.add(
           DiffLine(
             DiffType.same,

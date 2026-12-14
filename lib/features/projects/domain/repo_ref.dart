@@ -120,6 +120,18 @@ final _controlChars = RegExp(r'[\u0000-\u001f\u007f-\u009f]');
 /// `.` or `..` path segments, which [Uri] would silently resolve.
 final _dotSegment = RegExp(r'/\.{1,2}(?:[/?#]|$)');
 
+/// The written host part of [link]: from `//` to the first `/`, `?` or `#`.
+/// Checked as typed, because [Uri] drops an empty user name before `@` and
+/// reads a backslash as the start of the path. An `@` in the path, query or
+/// fragment is fine: tags, scoped packages and searches use it.
+String _authority(String link) {
+  final start = link.indexOf('//');
+  if (start < 0) return '';
+  final rest = link.substring(start + 2);
+  final end = rest.indexOf(RegExp('[/?#]'));
+  return end < 0 ? rest : rest.substring(0, end);
+}
+
 RepoLinkResult parseRepoLink(String input) {
   final text = input.trim();
   if (text.isEmpty) return const RepoLinkRejected(RepoLinkProblem.empty);
@@ -150,7 +162,7 @@ RepoLinkResult parseRepoLink(String input) {
   if (host != 'github.com' && host != 'www.github.com') {
     return const RepoLinkRejected(RepoLinkProblem.notGitHub);
   }
-  if (uri.userInfo.isNotEmpty || withScheme.contains('@')) {
+  if (uri.userInfo.isNotEmpty || _authority(withScheme).contains('@')) {
     return const RepoLinkRejected(RepoLinkProblem.credentials);
   }
   if (uri.hasPort && uri.port != (uri.scheme == 'https' ? 443 : 80)) {

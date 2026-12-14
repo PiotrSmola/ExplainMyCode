@@ -12,6 +12,7 @@ final cardRepositoryProvider = Provider<CardRepository>(
     ref.watch(databaseProvider),
     ref.watch(libraryProvider),
     clock: ref.watch(clockProvider),
+    runner: ref.watch(backgroundRunnerProvider),
   ),
 );
 
