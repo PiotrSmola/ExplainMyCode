@@ -18,6 +18,14 @@
   "linkProblemNotRepository": "This address leads to a part of GitHub, not to a repository.",
   "linkProblemInvalid": "The address contains disallowed characters or an invalid name.",
   "deepLinkNotice": "The link points to a subpage. The repository opens from its root on the default branch.",
+  "linkedFileNotice": "The link points to {path}. This file is selected when you choose files.",
+  "@linkedFileNotice": {
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
   "loadingMetadata": "Reading repository information…",
   "defaultBranch": "Default branch: {branch}",
   "@defaultBranch": {
@@ -192,6 +200,10 @@
   },
   "partialScope": "Only some directories of this large repository were listed.",
   "builtInExampleNote": "Built-in example written for this app. It works offline.",
+  "exampleDescription": "Short synthetic files bundled with the app for offline practice.",
+  "@exampleDescription": {
+    "description": "Description of the built-in example project, shown instead of the stored English one."
+  },
   "fileMissingInVersion": "not in this version",
   "availableOffline": "available offline",
   "notDownloaded": "not downloaded",
@@ -298,7 +310,7 @@
   "previous": "Previous",
   "next": "Next",
   "browseCards": "Browse cards",
-  "selectLinesHint": "Tap the first and the last line to make your own card.",
+  "selectLinesHint": "Tap the first and the last line, or touch and hold a line and drag, to make your own card.",
   "createCards": "Create cards",
   "selectionSize": "Select between 2 and 30 lines.",
   "cardsCreated": "{count, plural, =0{No card could be made from these lines.} =1{1 card created.} other{{count} cards created.}}",
@@ -309,6 +321,7 @@
       }
     }
   },
+  "linesHaveCards": "These lines already have cards.",
   "chooseLanguage": "Language of this file",
   "detectAutomatically": "Detect automatically ({language})",
   "@detectAutomatically": {
@@ -489,7 +502,7 @@
   "addToStudy": "Add to study",
   "dependencies": "Dependencies",
   "importsUnsupported": "Imports of this language are not recognised. The file can still be studied as text.",
-  "importsCount": "{count, plural, =0{Imports} =1{Imports (1)} other{Imports ({count})}}",
+  "importsCount": "Imports ({count})",
   "@importsCount": {
     "placeholders": {
       "count": {
@@ -498,7 +511,7 @@
     }
   },
   "noImports": "No imports found.",
-  "importedBy": "{count, plural, =0{Imported by} other{Imported by ({count})}}",
+  "importedBy": "Imported by ({count})",
   "@importedBy": {
     "placeholders": {
       "count": {
@@ -514,8 +527,17 @@
       }
     }
   },
+  "notImported": "No stored file imports this file.",
   "lineNumber": "line {line}",
   "@lineNumber": {
+    "placeholders": {
+      "line": {
+        "type": "int"
+      }
+    }
+  },
+  "showLine": "Show line {line}",
+  "@showLine": {
     "placeholders": {
       "line": {
         "type": "int"

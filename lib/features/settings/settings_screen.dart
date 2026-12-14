@@ -60,18 +60,19 @@ class SettingsScreen extends ConsumerWidget {
               padding: const EdgeInsets.symmetric(horizontal: 16),
               child: SegmentedButton<ThemeMode>(
                 key: const ValueKey('theme'),
+                showSelectedIcon: false,
                 segments: [
                   ButtonSegment(
                     value: ThemeMode.system,
-                    label: Text(t.themeSystem),
+                    label: _SegmentLabel(t.themeSystem),
                   ),
                   ButtonSegment(
                     value: ThemeMode.light,
-                    label: Text(t.themeLight),
+                    label: _SegmentLabel(t.themeLight),
                   ),
                   ButtonSegment(
                     value: ThemeMode.dark,
-                    label: Text(t.themeDark),
+                    label: _SegmentLabel(t.themeDark),
                   ),
                 ],
                 selected: {s.themeMode},
@@ -102,11 +103,12 @@ class SettingsScreen extends ConsumerWidget {
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
               child: SegmentedButton<double>(
+                showSelectedIcon: false,
                 segments: [
                   for (final v in codeScales)
                     ButtonSegment(
                       value: v,
-                      label: Text('${(v * 100).round()}%'),
+                      label: _SegmentLabel('${(v * 100).round()}%'),
                     ),
                 ],
                 selected: {s.codeScale},
@@ -124,9 +126,10 @@ class SettingsScreen extends ConsumerWidget {
               padding: const EdgeInsets.symmetric(horizontal: 16),
               child: SegmentedButton<int>(
                 key: const ValueKey('session-size'),
+                showSelectedIcon: false,
                 segments: [
                   for (final v in sessionSizes)
-                    ButtonSegment(value: v, label: Text('$v')),
+                    ButtonSegment(value: v, label: _SegmentLabel('$v')),
                 ],
                 selected: {s.sessionSize},
                 onSelectionChanged: (v) => c.setSessionSize(v.single),
@@ -136,9 +139,10 @@ class SettingsScreen extends ConsumerWidget {
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
               child: SegmentedButton<int>(
+                showSelectedIcon: false,
                 segments: [
                   for (final v in cacheLimitsMiB)
-                    ButtonSegment(value: v, label: Text('$v')),
+                    ButtonSegment(value: v, label: _SegmentLabel('$v')),
                 ],
                 selected: {s.cacheLimitMiB},
                 onSelectionChanged: (v) => c.setCacheLimit(v.single),
@@ -227,4 +231,18 @@ class SettingsScreen extends ConsumerWidget {
       ),
     );
   }
+}
+
+/// A label that keeps whole words on a narrow phone: without the check mark
+/// it fits, and with large text it shrinks a little instead of breaking.
+class _SegmentLabel extends StatelessWidget {
+  const _SegmentLabel(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => FittedBox(
+    fit: BoxFit.scaleDown,
+    child: Text(text, maxLines: 1, softWrap: false),
+  );
 }
