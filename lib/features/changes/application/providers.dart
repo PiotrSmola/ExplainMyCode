@@ -1,6 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/background.dart';
 import '../../../core/db/database.dart';
+import '../../../core/providers.dart';
 import '../../projects/application/providers.dart';
 import '../../source/domain/source_text.dart';
 import '../../study/application/providers.dart';
@@ -45,6 +47,7 @@ final comparisonProvider = FutureProvider.autoDispose
     .family<List<FileChange>, (int, String, String)>((ref, key) async {
       final (repoId, from, to) = key;
       final library = ref.watch(libraryProvider);
+      final runner = ref.watch(backgroundRunnerProvider);
       final files = await library.studyFiles(repoId);
       final oldBlobs = {
         for (final e in await library.entries(repoId, from)) e.path: e.blobSha,
@@ -69,7 +72,13 @@ final comparisonProvider = FutureProvider.autoDispose
           final before = await library.sourceText(repoId, oldBlob!);
           final after = await library.sourceText(repoId, newBlob!);
           if (before != null && after != null) {
-            diff = diffLines(splitLines(before), splitLines(after));
+            final job = _DiffJob(splitLines(before), splitLines(after));
+            diff = await runSized(
+              runner,
+              job.run,
+              size: diffCost(job.before, job.after),
+              threshold: backgroundDiffCells,
+            );
           }
         }
         result.add(
@@ -90,3 +99,13 @@ final comparisonProvider = FutureProvider.autoDispose
       });
       return result;
     });
+
+/// Two versions of a file, safe to send to another isolate.
+class _DiffJob {
+  const _DiffJob(this.before, this.after);
+
+  final List<String> before;
+  final List<String> after;
+
+  LineDiff run() => diffLines(before, after);
+}

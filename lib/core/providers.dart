@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'background.dart';
 import 'clock.dart';
 import 'db/database.dart';
 
@@ -11,3 +12,9 @@ final databaseProvider = Provider<AppDatabase>((ref) {
 });
 
 final clockProvider = Provider<Clock>((ref) => const SystemClock());
+
+/// Runs heavy pure computations, such as card generation for large files,
+/// away from the UI isolate.
+final backgroundRunnerProvider = Provider<BackgroundRunner>(
+  (ref) => runInIsolate,
+);

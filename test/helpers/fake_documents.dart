@@ -6,6 +6,9 @@ class FakeDocumentSaver implements DocumentSaver {
   SaveResult result;
   final saved = <({String fileName, String mimeType, String text})>[];
 
+  /// Outcome reported once by [takeInterrupted].
+  SaveResult? interrupted;
+
   @override
   Future<SaveResult> save({
     required String fileName,
@@ -14,5 +17,12 @@ class FakeDocumentSaver implements DocumentSaver {
   }) async {
     saved.add((fileName: fileName, mimeType: mimeType, text: text));
     return result;
+  }
+
+  @override
+  Future<SaveResult?> takeInterrupted() async {
+    final outcome = interrupted;
+    interrupted = null;
+    return outcome;
   }
 }

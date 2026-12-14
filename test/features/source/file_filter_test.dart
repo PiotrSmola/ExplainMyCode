@@ -15,6 +15,26 @@ TreeEntry blob(String path, {int size = 2000, String mode = '100644'}) =>
       size: size,
     );
 
+/// Counts how often the suggestion ranking asks for a file's size, which it
+/// does once for each score it computes.
+class CountingFile extends FileInfo {
+  CountingFile(FileInfo file, this.reads)
+    : super(
+        entry: file.entry,
+        language: file.language,
+        skip: file.skip,
+        groups: file.groups,
+      );
+
+  final List<int> reads;
+
+  @override
+  int get size {
+    reads[0]++;
+    return super.size;
+  }
+}
+
 void main() {
   test('language detection by extension and name, unknown is plain text', () {
     expect(detectLanguage('src/app.py').id, 'python');
@@ -89,6 +109,31 @@ void main() {
     expect(picked, containsAll(['src/core/a.py', 'src/web/c.py']));
     expect(picked, isNot(contains('tests/test_a.py')));
     expect(picked, isNot(contains('logo.png')));
+  });
+
+  test('suggestions score every file once and keep their order', () {
+    const names = ['main.dart', 'util.py', 'README.md', 'app.ts', 'notes.txt'];
+    final reads = [0];
+    final files = [
+      for (var i = 0; i < 2000; i++)
+        CountingFile(
+          classifyEntry(
+            blob(
+              '${i.isEven ? 'src' : 'pkg${i % 7}'}/m${i % 37}/'
+              'f$i.${names[i % names.length]}',
+              size: 150 + (i * 7919) % 70000,
+            ),
+          ),
+          reads,
+        ),
+    ];
+    final picked = suggestFiles(files).map((f) => f.path).toList();
+    expect(picked, [
+      'src/m0/f1036.util.py',
+      'src/m1/f1000.main.dart',
+      'src/m10/f10.main.dart',
+    ]);
+    expect(reads[0], lessThanOrEqualTo(files.length));
   });
 
   group('decoding', () {

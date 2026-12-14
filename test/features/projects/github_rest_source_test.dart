@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -45,6 +46,37 @@ class FakeTransport implements HttpTransport {
       throw const TransportException(TransportFailure.tooLarge);
     }
     return TransportResponse(reply.status, reply.headers, reply.body);
+  }
+
+  @override
+  void close() {}
+}
+
+/// Answers only after [release], and honours cancellation like the real
+/// transport.
+class SlowTransport implements HttpTransport {
+  final release = Completer<void>();
+  var calls = 0;
+  var cancelled = 0;
+
+  @override
+  Future<TransportResponse> get(
+    Uri uri,
+    Map<String, String> headers, {
+    required int maxBytes,
+    CancelToken? cancel,
+  }) async {
+    calls++;
+    await Future.any([release.future, ?cancel?.whenCancelled]);
+    if (cancel?.isCancelled ?? false) {
+      cancelled++;
+      throw const TransportException(TransportFailure.cancelled);
+    }
+    return TransportResponse(
+      200,
+      const {},
+      utf8.encode(jsonEncode(repoJson())),
+    );
   }
 
   @override
@@ -132,6 +164,59 @@ void main() {
     transport.on(base, Reply(200, repoJson()));
     await Future.wait([source.metadata(repo), source.metadata(repo)]);
     expect(transport.requests, hasLength(1));
+  });
+
+  group('a merged request', () {
+    final cancelled = throwsA(
+      isA<RepoSourceException>().having(
+        (e) => e.kind,
+        'kind',
+        RepoErrorKind.cancelled,
+      ),
+    );
+
+    test('keeps running for callers that did not cancel', () async {
+      final slow = SlowTransport();
+      final shared = GitHubRestSource(slow);
+      final first = CancelToken();
+      final a = shared.metadata(repo, cancel: first);
+      final b = shared.metadata(repo);
+      final c = shared.metadata(repo, cancel: CancelToken());
+      await Future<void>.delayed(Duration.zero);
+      expect(slow.calls, 1);
+
+      first.cancel();
+      await expectLater(a, cancelled);
+      slow.release.complete();
+      expect((await b).name, 'sample.app');
+      expect((await c).name, 'sample.app');
+      expect(slow.cancelled, 0);
+    });
+
+    test('is cancelled once every caller has cancelled', () async {
+      final slow = SlowTransport();
+      final shared = GitHubRestSource(slow);
+      final first = CancelToken();
+      final second = CancelToken();
+      final a = shared.metadata(repo, cancel: first);
+      final b = shared.metadata(repo, cancel: second);
+      await Future<void>.delayed(Duration.zero);
+
+      // The second caller's own token ends its wait at once.
+      second.cancel();
+      await expectLater(b.timeout(const Duration(seconds: 1)), cancelled);
+      expect(slow.cancelled, 0);
+      first.cancel();
+      await expectLater(a, cancelled);
+      await Future<void>.delayed(Duration.zero);
+      expect(slow.cancelled, 1);
+
+      // A later caller starts the request again.
+      final c = shared.metadata(repo);
+      slow.release.complete();
+      expect((await c).name, 'sample.app');
+      expect(slow.calls, 2);
+    });
   });
 
   test(
@@ -335,6 +420,46 @@ void main() {
         ),
       ),
     );
+  });
+
+  test('a secondary rate limit in a 403 body is a rate limit', () async {
+    Future<RepoSourceException> errorFor(Reply reply) async {
+      transport.routes.clear();
+      transport.on(base, reply);
+      try {
+        await source.metadata(repo);
+      } on RepoSourceException catch (e) {
+        return e;
+      }
+      fail('no error');
+    }
+
+    final limited = await errorFor(
+      Reply(
+        403,
+        {
+          'message':
+              'You have exceeded a secondary rate limit. Please wait a few '
+              'minutes before you try again.',
+          'documentation_url': 'https://docs.github.com/rest',
+        },
+        headers: {
+          'x-ratelimit-limit': '60',
+          'x-ratelimit-remaining': '41',
+          'x-ratelimit-reset': '1790000000',
+        },
+      ),
+    );
+    expect(limited.kind, RepoErrorKind.rateLimited);
+    expect(limited.retryAt, DateTime.utc(2026, 1, 1, 12, 1));
+
+    // Other refusals stay forbidden.
+    final blocked = await errorFor(
+      Reply(403, {'message': 'Repository access blocked'}),
+    );
+    expect(blocked.kind, RepoErrorKind.forbidden);
+    final page = await errorFor(Reply(403, '<p>rate limit</p>'));
+    expect(page.kind, RepoErrorKind.forbidden);
   });
 
   test(

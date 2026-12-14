@@ -89,6 +89,27 @@ void main() {
         isFalse,
       );
     });
+
+    test('an @ in the path, query or fragment is not a credential', () {
+      expect(
+        ok('https://github.com/withastro/astro/releases/tag/astro@4.0.0'),
+        const RepoRef('withastro', 'astro'),
+      );
+      expect(
+        ok(
+          'https://github.com/octo-org/sample.app/tree/main/packages/@scope/pkg',
+        ),
+        const RepoRef('octo-org', 'sample.app'),
+      );
+      expect(
+        ok('https://github.com/octo-org/sample.app/issues?q=author%3A@me'),
+        const RepoRef('octo-org', 'sample.app'),
+      );
+      expect(
+        ok('github.com/octo-org/sample.app#@scope'),
+        const RepoRef('octo-org', 'sample.app'),
+      );
+    });
   });
 
   group('rejected links', () {
@@ -123,6 +144,16 @@ void main() {
       );
       expect(
         rejected('https://token@github.com/a/b'),
+        RepoLinkProblem.credentials,
+      );
+      expect(
+        rejected('https://token@github.com/a/b/releases/tag/v@1'),
+        RepoLinkProblem.credentials,
+      );
+      expect(rejected('https://@github.com/a/b'), RepoLinkProblem.credentials);
+      expect(rejected('https://:@github.com/a/b'), RepoLinkProblem.credentials);
+      expect(
+        rejected(r'https://github.com\@evil.example/a/b'),
         RepoLinkProblem.credentials,
       );
       expect(rejected('https://github.com:8443/a/b'), RepoLinkProblem.port);
