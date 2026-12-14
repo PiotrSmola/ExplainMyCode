@@ -1,14 +1,20 @@
 import 'package:drift/drift.dart' hide isNull, isNotNull;
+import 'package:explain_my_code/core/background.dart';
 import 'package:explain_my_code/core/clock.dart';
 import 'package:explain_my_code/core/db/database.dart';
 import 'package:explain_my_code/features/projects/data/library_repository.dart';
 import 'package:explain_my_code/features/projects/domain/repo_models.dart';
+import 'package:explain_my_code/features/source/domain/language.dart';
+import 'package:explain_my_code/features/source/domain/source_text.dart';
 import 'package:explain_my_code/features/study/data/card_repository.dart';
+import 'package:explain_my_code/features/study/domain/cards.dart';
+import 'package:explain_my_code/features/study/domain/fragments.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../fixtures/samples.dart';
 import '../../helpers/fake_repo_source.dart';
 import '../../helpers/test_app.dart';
+import 'card_generation_test.dart' show functionsFile;
 
 Future<void> storeVersion(
   LibraryRepository library,
@@ -132,5 +138,106 @@ void main() {
     final total = (await cards.watchProjectCards(42).first).length;
     await cards.syncProject(42);
     expect((await cards.watchProjectCards(42).first).length, total);
+  });
+
+  group('large inputs', () {
+    final big = functionsFile(300);
+    Set<String> expectedIds(String path, String text) => {
+      for (final d in const CardGenerator().generate(
+        SourceFile(
+          path: path,
+          language: detectLanguage(path),
+          lines: splitLines(text),
+        ),
+        repoId: 42,
+      ))
+        d.cardId,
+    };
+
+    test('only large files are generated with the background runner', () async {
+      var background = 0;
+      Future<R> recording<R>(R Function() task) async {
+        background++;
+        return task();
+      }
+
+      cards = CardRepository(db, library, clock: clock, runner: recording);
+      expect(big.length, greaterThan(CardRepository.backgroundChars));
+      await storeVersion(library, 'c1', {
+        'lib/big.dart': ('b1', big),
+        'app.py': ('b2', pythonSample),
+      });
+      final result = await cards.syncProject(42);
+      expect(background, 1, reason: 'the small file is generated at once');
+      final stored = await cards.watchProjectCards(42).first;
+      expect({
+        for (final c in stored)
+          if (c.path == 'lib/big.dart') c.cardId,
+      }, expectedIds('lib/big.dart', big));
+      expect(result.added, stored.length);
+    });
+
+    test('the default runner generates in another isolate', () async {
+      var background = 0;
+      Future<R> isolate<R>(R Function() task) {
+        background++;
+        return runInIsolate(task);
+      }
+
+      cards = CardRepository(db, library, clock: clock, runner: isolate);
+      await storeVersion(library, 'c1', {'lib/big.dart': ('b1', big)});
+      await cards.syncProject(42);
+      expect(background, 1);
+      expect({
+        for (final c in await cards.watchProjectCards(42).first) c.cardId,
+      }, expectedIds('lib/big.dart', big));
+      // A resync keeps every card and has nothing to write.
+      final writes = <Set<TableUpdate>>[];
+      final sub = db
+          .tableUpdates(TableUpdateQuery.onTable(db.cards))
+          .listen(writes.add);
+      final again = await cards.syncProject(42);
+      await Future<void>.delayed(Duration.zero);
+      await sub.cancel();
+      expect((again.added, again.kept, again.archived), (0, 902, 0));
+      expect(writes, isEmpty);
+      expect(background, 2);
+    });
+
+    test(
+      'a large diff for change cards runs with the background runner',
+      () async {
+        var background = 0;
+        Future<R> recording<R>(R Function() task) async {
+          background++;
+          return task();
+        }
+
+        cards = CardRepository(db, library, clock: clock, runner: recording);
+        final before = [for (var i = 0; i < 600; i++) 'value_$i = $i'];
+        final after = [for (var i = 0; i < 600; i++) 'other_$i = ${i * 7}'];
+        await storeVersion(library, 'c1', {
+          'big.py': ('b1', before.join('\n')),
+          'app.py': ('b2', pythonSample),
+        });
+        await storeVersion(library, 'c2', {
+          'big.py': ('b3', after.join('\n')),
+          'app.py': (
+            'b4',
+            pythonSample.replaceFirst(
+              'return due < today',
+              'return due <= today',
+            ),
+          ),
+        });
+        final added = await cards.addChangeCards(42, 'c1', 'c2');
+        expect(background, 1, reason: 'the one-line change is diffed at once');
+        expect(
+          added,
+          1,
+          reason: 'the whole-file rewrite is too large for a card',
+        );
+      },
+    );
   });
 }

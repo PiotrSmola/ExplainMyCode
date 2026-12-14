@@ -1,7 +1,11 @@
+import 'dart:math' as math;
+
 import 'package:drift/drift.dart';
 
+import '../../../core/background.dart';
 import '../../../core/clock.dart';
 import '../../../core/db/database.dart';
+import '../../changes/domain/line_diff.dart';
 import '../../projects/data/library_repository.dart';
 import '../../source/domain/source_text.dart';
 import '../domain/cards.dart';
@@ -38,13 +42,27 @@ class LoadedCard {
 
 /// Keeps cards in step with stored sources.
 class CardRepository {
-  CardRepository(this.db, this.library, {this.clock = const SystemClock()});
+  CardRepository(
+    this.db,
+    this.library, {
+    this.clock = const SystemClock(),
+    this.runner = runInIsolate,
+  });
 
   final AppDatabase db;
   final LibraryRepository library;
   final Clock clock;
 
-  static const _generator = CardGenerator();
+  /// Runs generation for large files away from the UI isolate.
+  final BackgroundRunner runner;
+
+  /// Files with more characters are turned into cards in another isolate.
+  static const backgroundChars = 8 * 1024;
+
+  /// Diffs that fill more table cells run in another isolate.
+  static const backgroundDiffCells = 250000;
+
+  static const _cardsPerBatch = 500;
 
   /// Regenerates cards for every studied file of the active version.
   /// Unchanged fragments keep their schedule, even when they moved; cards
@@ -95,13 +113,15 @@ class CardRepository {
     required String blobSha,
     required String text,
     String? languageOverride,
-  }) {
-    final source = SourceFile(
-      path: path,
-      language: effectiveLanguage(path, languageOverride),
-      lines: splitLines(text),
+  }) async {
+    final drafts = await _generate(
+      _GenerationJob(
+        repoId: repoId,
+        path: path,
+        text: text,
+        languageOverride: languageOverride,
+      ),
     );
-    final drafts = _generator.generate(source, repoId: repoId);
     return _store(
       repoId,
       commitSha,
@@ -125,15 +145,14 @@ class CardRepository {
     if (repo?.activeCommit == null || file?.blobSha == null) return 0;
     final text = await library.sourceText(repoId, file!.blobSha!);
     if (text == null) return 0;
-    final source = SourceFile(
-      path: path,
-      language: effectiveLanguage(path, file.languageOverride),
-      lines: splitLines(text),
-    );
-    final drafts = _generator.generate(
-      source,
-      repoId: repoId,
-      fragments: [manualFragment(source, startLine, endLine)],
+    final drafts = await _generate(
+      _GenerationJob(
+        repoId: repoId,
+        path: path,
+        text: text,
+        languageOverride: file.languageOverride,
+        manualRange: (startLine, endLine),
+      ),
     );
     final r = await _store(
       repoId,
@@ -173,13 +192,19 @@ class CardRepository {
       final before = await library.sourceText(repoId, oldBlob);
       final after = await library.sourceText(repoId, newBlob);
       if (before == null || after == null) continue;
-      final drafts = changeDrafts(
+      final job = _ChangeJob(
         repoId: repoId,
         path: file.path,
-        language: effectiveLanguage(file.path, file.languageOverride),
+        languageOverride: file.languageOverride,
         before: splitLines(before),
         after: splitLines(after),
         maxCards: (maxTotal - added).clamp(0, 3),
+      );
+      final drafts = await runSized(
+        runner,
+        job.run,
+        size: diffCost(job.before, job.after),
+        threshold: backgroundDiffCells,
       );
       final r = await _store(
         repoId,
@@ -193,6 +218,14 @@ class CardRepository {
     }
     return added;
   }
+
+  /// Generates at once for small files and with [runner] for large ones.
+  Future<List<CardDraft>> _generate(_GenerationJob job) => runSized(
+    runner,
+    job.run,
+    size: job.text.length,
+    threshold: backgroundChars,
+  );
 
   Future<CardSyncResult> _store(
     int repoId,
@@ -209,52 +242,68 @@ class CardRepository {
       )..where((c) => c.repoId.equals(repoId) & c.path.equals(path))).get();
       final byId = {for (final c in existing) c.cardId: c};
       var added = 0;
-      var kept = 0;
-      for (final d in drafts) {
-        final old = byId.remove(d.cardId);
-        if (old == null) {
-          await db
-              .into(db.cards)
-              .insert(
-                CardsCompanion.insert(
-                  cardId: d.cardId,
-                  repoId: repoId,
-                  commitSha: commitSha,
-                  path: path,
-                  blobSha: blobSha,
-                  startLine: d.startLine,
-                  endLine: d.endLine,
-                  kind: d.kind.name,
-                  fragmentHash: d.fragmentHash,
-                  generatorVersion: generatorVersion,
-                  payload: d.payload.toJson(),
-                  createdAtUtc: now,
-                ),
-                mode: InsertMode.insertOrIgnore,
-              );
-          added++;
-        } else {
-          await (db.update(
-            db.cards,
-          )..where((c) => c.cardId.equals(d.cardId))).write(
-            CardsCompanion(
-              commitSha: Value(commitSha),
-              blobSha: Value(blobSha),
-              startLine: Value(d.startLine),
-              endLine: Value(d.endLine),
-              payload: Value(d.payload.toJson()),
-              generatorVersion: const Value(generatorVersion),
-              status: Value(
-                old.status == 'archived'
-                    ? (old.reps > 0 ? 'active' : 'new')
-                    : old.status,
-              ),
+      // Cards are written in batches: a few round trips instead of one per
+      // card, and the UI isolate can draw a frame between the batches.
+      for (var i = 0; i < drafts.length; i += _cardsPerBatch) {
+        final writes = <void Function(Batch)>[];
+        final end = math.min(i + _cardsPerBatch, drafts.length);
+        for (final d in drafts.sublist(i, end)) {
+          final old = byId.remove(d.cardId);
+          final payload = d.payload.toJson();
+          if (old == null) {
+            final row = CardsCompanion.insert(
+              cardId: d.cardId,
+              repoId: repoId,
+              commitSha: commitSha,
+              path: path,
+              blobSha: blobSha,
+              startLine: d.startLine,
+              endLine: d.endLine,
+              kind: d.kind.name,
+              fragmentHash: d.fragmentHash,
+              generatorVersion: generatorVersion,
+              payload: payload,
+              createdAtUtc: now,
+            );
+            writes.add(
+              (b) => b.insert(db.cards, row, mode: InsertMode.insertOrIgnore),
+            );
+            added++;
+            continue;
+          }
+          final status = old.status == 'archived'
+              ? (old.reps > 0 ? 'active' : 'new')
+              : old.status;
+          if (old.commitSha == commitSha &&
+              old.blobSha == blobSha &&
+              old.startLine == d.startLine &&
+              old.endLine == d.endLine &&
+              old.payload == payload &&
+              old.generatorVersion == generatorVersion &&
+              old.status == status) {
+            // Already stored like this, as for unchanged files on a resync.
+            continue;
+          }
+          final row = CardsCompanion(
+            commitSha: Value(commitSha),
+            blobSha: Value(blobSha),
+            startLine: Value(d.startLine),
+            endLine: Value(d.endLine),
+            payload: Value(payload),
+            generatorVersion: const Value(generatorVersion),
+            status: Value(status),
+          );
+          writes.add(
+            (b) => b.update(
+              db.cards,
+              row,
+              where: (c) => c.cardId.equals(old.cardId),
             ),
           );
-          kept++;
         }
+        await _write(writes);
       }
-      var archived = 0;
+      final archive = <void Function(Batch)>[];
       if (archiveMissing) {
         for (final stale in byId.values) {
           if (stale.status == 'archived') continue;
@@ -265,13 +314,30 @@ class CardRepository {
                       Recognition.manual)) {
             continue;
           }
-          await (db.update(db.cards)
-                ..where((c) => c.cardId.equals(stale.cardId)))
-              .write(const CardsCompanion(status: Value('archived')));
-          archived++;
+          archive.add(
+            (b) => b.update(
+              db.cards,
+              const CardsCompanion(status: Value('archived')),
+              where: (c) => c.cardId.equals(stale.cardId),
+            ),
+          );
         }
+        await _write(archive);
       }
-      return CardSyncResult(added: added, kept: kept, archived: archived);
+      return CardSyncResult(
+        added: added,
+        kept: drafts.length - added,
+        archived: archive.length,
+      );
+    });
+  }
+
+  Future<void> _write(List<void Function(Batch)> writes) async {
+    if (writes.isEmpty) return;
+    await db.batch((batch) {
+      for (final write in writes) {
+        write(batch);
+      }
     });
   }
 
@@ -336,4 +402,68 @@ class CardRepository {
       repository: repo,
     );
   }
+}
+
+/// Cards for one file, from plain data only, so that the work can move to
+/// another isolate.
+class _GenerationJob {
+  const _GenerationJob({
+    required this.repoId,
+    required this.path,
+    required this.text,
+    this.languageOverride,
+    this.manualRange,
+  });
+
+  final int repoId;
+  final String path;
+  final String text;
+  final String? languageOverride;
+
+  /// Lines the user selected; null for all fragments of the file.
+  final (int, int)? manualRange;
+
+  List<CardDraft> run() {
+    final source = SourceFile(
+      path: path,
+      language: effectiveLanguage(path, languageOverride),
+      lines: splitLines(text),
+    );
+    final range = manualRange;
+    return const CardGenerator().generate(
+      source,
+      repoId: repoId,
+      fragments: range == null
+          ? null
+          : [manualFragment(source, range.$1, range.$2)],
+    );
+  }
+}
+
+/// Change cards for one file, from plain data only.
+class _ChangeJob {
+  const _ChangeJob({
+    required this.repoId,
+    required this.path,
+    required this.before,
+    required this.after,
+    required this.maxCards,
+    this.languageOverride,
+  });
+
+  final int repoId;
+  final String path;
+  final List<String> before;
+  final List<String> after;
+  final int maxCards;
+  final String? languageOverride;
+
+  List<CardDraft> run() => changeDrafts(
+    repoId: repoId,
+    path: path,
+    language: effectiveLanguage(path, languageOverride),
+    before: before,
+    after: after,
+    maxCards: maxCards,
+  );
 }
