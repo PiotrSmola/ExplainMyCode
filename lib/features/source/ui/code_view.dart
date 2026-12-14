@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/theme.dart';
+import '../domain/tabs.dart';
 
 /// One line of code with its original number.
 class CodeLine {
@@ -43,17 +44,15 @@ class CodeView extends StatelessWidget {
     final digits = lines.isEmpty ? 1 : '${lines.last.number}'.length;
 
     Widget row(CodeLine line) {
+      // Copying selected code gives the text as shown, with tabs expanded.
+      final shown = expandTabs(line.text);
       final Widget text = line.semanticLabel != null
           ? Semantics(
               label: line.semanticLabel,
               excludeSemantics: true,
-              child: Text(line.text, style: style, softWrap: wrap),
+              child: Text(shown, style: style, softWrap: wrap),
             )
-          : Text(
-              line.text.isEmpty ? ' ' : line.text,
-              style: style,
-              softWrap: wrap,
-            );
+          : Text(shown.isEmpty ? ' ' : shown, style: style, softWrap: wrap);
       return Container(
         color: line.highlight ? scheme.tertiaryContainer : null,
         child: Row(

@@ -1,8 +1,11 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/theme.dart';
 import '../../../core/layout/readable_width.dart';
 import '../../../l10n/strings.dart';
+import '../domain/tabs.dart';
 
 /// Full file listing with original line numbers, built lazily so that large
 /// files stay responsive.
@@ -108,7 +111,7 @@ class _SourceViewerScreenState extends State<SourceViewerScreen> {
     final gutter = (digits + 1) * charWidth + 8;
     final longest = widget.lines.fold<int>(
       0,
-      (m, l) => l.length > m ? l.length : m,
+      (m, l) => math.max(m, expandedLength(l)),
     );
 
     if (widget.initialLine != null && !_wrap) {
@@ -127,7 +130,7 @@ class _SourceViewerScreenState extends State<SourceViewerScreen> {
       final range = _selection ?? widget.highlight;
       final highlighted =
           range != null && number >= range.$1 && number <= range.$2;
-      final text = widget.lines[index];
+      final text = expandTabs(widget.lines[index]);
       return GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: widget.onCreateCards == null ? null : () => _tapLine(number),

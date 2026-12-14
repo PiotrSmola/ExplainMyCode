@@ -12,6 +12,7 @@ import '../../settings/settings.dart';
 import '../application/project_updater.dart';
 import '../application/providers.dart';
 import '../domain/line_diff.dart';
+import '../../source/domain/tabs.dart';
 
 /// Checks for a newer version and reports what happened.
 Future<void> checkForUpdates(
@@ -315,7 +316,7 @@ class FileDiffScreen extends ConsumerWidget {
                               DiffType.added => '+',
                               DiffType.removed => '-',
                               DiffType.same => ' ',
-                            }} ${l.text}',
+                            }} ${expandTabs(l.text)}',
                             style: style,
                             softWrap: false,
                           ),
