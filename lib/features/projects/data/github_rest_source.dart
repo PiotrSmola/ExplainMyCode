@@ -319,12 +319,12 @@ class GitHubRestSource implements RepoSource {
         current = resolved;
         continue;
       }
-      throw _errorFor(status, response.headers);
+      throw _errorFor(status, response.headers, response.body);
     }
     throw const RepoSourceException(RepoErrorKind.invalidResponse);
   }
 
-  Exception _errorFor(int status, Map<String, String> headers) {
+  Exception _errorFor(int status, Map<String, String> headers, List<int> body) {
     final retryAt = _retryAt(headers);
     if (status == 409) return const _EmptyRepository();
     if (status == 404) {
@@ -338,6 +338,15 @@ class GitHubRestSource implements RepoSource {
         RepoErrorKind.rateLimited,
         status: status,
         retryAt: retryAt,
+      );
+    }
+    if (status == 403 && _mentionsRateLimit(body)) {
+      // A secondary rate limit can come with requests left and no
+      // retry-after; GitHub then asks to wait at least a minute.
+      return RepoSourceException(
+        RepoErrorKind.rateLimited,
+        status: status,
+        retryAt: _now().add(const Duration(minutes: 1)),
       );
     }
     if (status == 401 || status == 403 || status == 451) {
@@ -381,6 +390,19 @@ Object? _decode(List<int> body) {
     return jsonDecode(utf8.decode(body));
   } on FormatException {
     throw const RepoSourceException(RepoErrorKind.invalidResponse);
+  }
+}
+
+/// Whether a small JSON error body says that a rate limit was hit. The
+/// message is only searched, never kept or logged.
+bool _mentionsRateLimit(List<int> body) {
+  if (body.length > 4096) return false;
+  try {
+    final json = jsonDecode(utf8.decode(body));
+    final message = json is Map ? json['message'] : null;
+    return message is String && message.toLowerCase().contains('rate limit');
+  } on FormatException {
+    return false;
   }
 }
 

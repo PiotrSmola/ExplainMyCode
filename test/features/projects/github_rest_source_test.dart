@@ -337,6 +337,46 @@ void main() {
     );
   });
 
+  test('a secondary rate limit in a 403 body is a rate limit', () async {
+    Future<RepoSourceException> errorFor(Reply reply) async {
+      transport.routes.clear();
+      transport.on(base, reply);
+      try {
+        await source.metadata(repo);
+      } on RepoSourceException catch (e) {
+        return e;
+      }
+      fail('no error');
+    }
+
+    final limited = await errorFor(
+      Reply(
+        403,
+        {
+          'message':
+              'You have exceeded a secondary rate limit. Please wait a few '
+              'minutes before you try again.',
+          'documentation_url': 'https://docs.github.com/rest',
+        },
+        headers: {
+          'x-ratelimit-limit': '60',
+          'x-ratelimit-remaining': '41',
+          'x-ratelimit-reset': '1790000000',
+        },
+      ),
+    );
+    expect(limited.kind, RepoErrorKind.rateLimited);
+    expect(limited.retryAt, DateTime.utc(2026, 1, 1, 12, 1));
+
+    // Other refusals stay forbidden.
+    final blocked = await errorFor(
+      Reply(403, {'message': 'Repository access blocked'}),
+    );
+    expect(blocked.kind, RepoErrorKind.forbidden);
+    final page = await errorFor(Reply(403, '<p>rate limit</p>'));
+    expect(page.kind, RepoErrorKind.forbidden);
+  });
+
   test(
     'network failures, timeouts and cancellation are distinguished',
     () async {
