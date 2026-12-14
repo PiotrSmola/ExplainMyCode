@@ -73,6 +73,21 @@ final settingsProvider = Provider<AppSettings>(
   (ref) => AppSettings.fromMap(ref.watch(preferencesProvider).value ?? {}),
 );
 
+/// Reads the stored settings into [container] before the app is shown, so
+/// its first frame already has the stored theme and language. After
+/// [timeout] the app starts with the defaults instead and follows the
+/// settings as soon as they are read.
+Future<void> loadSettings(
+  ProviderContainer container, {
+  Duration timeout = const Duration(seconds: 1),
+}) async {
+  try {
+    await container.read(preferencesProvider.future).timeout(timeout);
+  } on Object {
+    // Shown with the defaults; errors surface where the data is used.
+  }
+}
+
 final settingsControllerProvider = Provider<SettingsController>(
   (ref) => SettingsController(ref.watch(libraryProvider)),
 );
