@@ -109,31 +109,34 @@ class StudyTab extends ConsumerWidget {
                       '${t.reviewsDue(counts.due)} • '
                       '${t.newCards(counts.fresh)}',
                     ),
-                    const SizedBox(height: 16),
-                    FilledButton.icon(
-                      key: const ValueKey('start-session'),
-                      icon: const Icon(Icons.school_outlined),
-                      label: Text(
-                        t.startSession(available < size ? available : size),
-                      ),
-                      onPressed: available == 0
-                          ? null
-                          : () => startSession(context, ref),
-                    ),
-                    const SizedBox(height: 8),
-                    OutlinedButton.icon(
-                      key: const ValueKey('start-interview'),
-                      icon: const Icon(Icons.record_voice_over_outlined),
-                      label: Text(t.startInterview),
-                      onPressed: interviewable == 0
-                          ? null
-                          : () => startSession(context, ref, interview: true),
-                    ),
+                    // With nothing to study, say why instead of offering a
+                    // session of no cards.
                     if (available == 0) ...[
                       const SizedBox(height: 12),
                       Text(
+                        key: const ValueKey('nothing-to-study'),
                         projects.isEmpty ? t.noProjectsYet : t.noCardsToStudy,
-                        style: theme.textTheme.bodySmall,
+                      ),
+                    ] else ...[
+                      const SizedBox(height: 16),
+                      FilledButton.icon(
+                        key: const ValueKey('start-session'),
+                        icon: const Icon(Icons.school_outlined),
+                        label: Text(
+                          t.startSession(available < size ? available : size),
+                        ),
+                        onPressed: opening
+                            ? null
+                            : () => startSession(context, ref),
+                      ),
+                      const SizedBox(height: 8),
+                      OutlinedButton.icon(
+                        key: const ValueKey('start-interview'),
+                        icon: const Icon(Icons.record_voice_over_outlined),
+                        label: Text(t.startInterview),
+                        onPressed: interviewable == 0 || opening
+                            ? null
+                            : () => startSession(context, ref, interview: true),
                       ),
                     ],
                     if (projects.isEmpty) ...[
