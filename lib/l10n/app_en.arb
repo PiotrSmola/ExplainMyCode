@@ -18,6 +18,14 @@
   "linkProblemNotRepository": "This address leads to a part of GitHub, not to a repository.",
   "linkProblemInvalid": "The address contains disallowed characters or an invalid name.",
   "deepLinkNotice": "The link points to a subpage. The repository opens from its root on the default branch.",
+  "linkedFileNotice": "The link points to {path}. This file is selected when you choose files.",
+  "@linkedFileNotice": {
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
   "loadingMetadata": "Reading repository information…",
   "defaultBranch": "Default branch: {branch}",
   "@defaultBranch": {

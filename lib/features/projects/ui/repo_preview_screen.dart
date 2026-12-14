@@ -3,9 +3,11 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/layout/readable_width.dart';
 import '../../../l10n/strings.dart';
+import '../../source/domain/file_filter.dart';
 import '../application/providers.dart';
 import '../domain/repo_models.dart';
 import '../domain/repo_ref.dart';
+import 'file_picker_screen.dart';
 import 'import_flow.dart';
 import 'messages.dart';
 
@@ -15,23 +17,44 @@ class RepoPreviewScreen extends ConsumerWidget {
     super.key,
     required this.repo,
     this.pointedInside = false,
+    this.linkedBlob,
   });
 
   final RepoRef repo;
   final bool pointedInside;
 
+  /// See [RepoLinkAccepted.linkedBlob].
+  final String? linkedBlob;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = Strings.of(context)!;
     final metadata = ref.watch(repoMetadataProvider(repo));
+    final loaded = switch (metadata) {
+      AsyncData(:final value) => value,
+      _ => null,
+    };
+    // A link to a file is understood once the default branch is known, and
+    // only a new project offers the file list.
+    String? linkedFile;
+    if (loaded != null && ref.watch(projectProvider(loaded.id)).value == null) {
+      linkedFile = _selectableLink(
+        linkedFilePath(linkedBlob, loaded.defaultBranch),
+      );
+    }
+    final notice = linkedFile != null
+        ? t.linkedFileNotice(linkedFile)
+        : pointedInside && (linkedBlob == null || loaded != null)
+        ? t.deepLinkNotice
+        : null;
     return Scaffold(
       appBar: AppBar(title: Text(repo.fullName)),
       body: ReadableWidth(
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            if (pointedInside) ...[
-              NoticeCard(icon: Icons.info_outline, text: t.deepLinkNotice),
+            if (notice != null) ...[
+              NoticeCard(icon: Icons.info_outline, text: notice),
               const SizedBox(height: 12),
             ],
             switch (metadata) {
@@ -40,7 +63,7 @@ class RepoPreviewScreen extends ConsumerWidget {
                 children: [
                   MetadataCard(metadata: value),
                   const SizedBox(height: 16),
-                  _PreviewActions(metadata: value),
+                  _PreviewActions(metadata: value, preselect: linkedFile),
                 ],
               ),
               // A retry keeps the old error until it ends, so the panel
@@ -244,10 +267,23 @@ class ErrorPanel extends StatelessWidget {
   }
 }
 
+/// [path] when the file list may select it: not a file it skips by name,
+/// such as a key or a lock file, nor one in a folder it hides at first.
+String? _selectableLink(String? path) {
+  if (path == null) return null;
+  final info = classifyEntry(
+    TreeEntry(path: path, type: TreeEntryType.blob, mode: '100644', sha: ''),
+  );
+  return info.selectable && info.groups.isEmpty ? path : null;
+}
+
 class _PreviewActions extends ConsumerWidget {
-  const _PreviewActions({required this.metadata});
+  const _PreviewActions({required this.metadata, this.preselect});
 
   final RepoMetadata metadata;
+
+  /// The file the pasted link pointed to.
+  final String? preselect;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -274,9 +310,27 @@ class _PreviewActions extends ConsumerWidget {
             key: const ValueKey('choose-files'),
             icon: const Icon(Icons.checklist),
             label: Text(t.chooseFiles),
-            onPressed: () => openPickerForNew(context, ref, metadata),
+            onPressed: () => _chooseFiles(context, ref),
           ),
       ],
+    );
+  }
+
+  void _chooseFiles(BuildContext context, WidgetRef ref) {
+    final path = preselect;
+    if (path == null) {
+      openPickerForNew(context, ref, metadata);
+      return;
+    }
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => FilePickerScreen(
+          repo: metadata.repoRef,
+          metadata: metadata,
+          onDownload: importAction(ref, metadata),
+          preselect: path,
+        ),
+      ),
     );
   }
 }

@@ -18,6 +18,7 @@
   "linkProblemNotRepository": "Ten adres prowadzi do części serwisu GitHub, a nie do repozytorium.",
   "linkProblemInvalid": "Adres zawiera niedozwolone znaki lub nieprawidłową nazwę.",
   "deepLinkNotice": "Link wskazuje podstronę. Repozytorium otworzy się od początku, na gałęzi domyślnej.",
+  "linkedFileNotice": "Link wskazuje plik {path}. Ten plik będzie zaznaczony przy wyborze plików.",
   "loadingMetadata": "Odczyt informacji o repozytorium…",
   "defaultBranch": "Gałąź domyślna: {branch}",
   "license": "Licencja: {name}",

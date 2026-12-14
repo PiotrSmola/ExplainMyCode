@@ -90,6 +90,32 @@ void main() {
       );
     });
 
+    test('a link to a file names its path on the default branch', () {
+      String? linked(String link, String defaultBranch) => linkedFilePath(
+        (parseRepoLink(link) as RepoLinkAccepted).linkedBlob,
+        defaultBranch,
+      );
+
+      const base = 'https://github.com/pallets/flask';
+      expect(linked('$base/blob/main/src/app.py#L10', 'main'), 'src/app.py');
+      expect(linked('$base/blob/main/README.md?plain=1', 'main'), 'README.md');
+      expect(
+        linked('$base/blob/release/2.x/src/my%20app.py', 'release/2.x'),
+        'src/my app.py',
+      );
+      expect(
+        linked('$base/blob/feature/main/src/app.py', 'main'),
+        isNull,
+        reason: 'another branch',
+      );
+      expect(linked('$base/blob/3a9f0c1/src/app.py', 'main'), isNull);
+      expect(linked('$base/blob/mainline/app.py', 'main'), isNull);
+      expect(linked('$base/blob/main', 'main'), isNull);
+      expect(linked('$base/tree/main/src', 'main'), isNull);
+      expect(linked('$base/issues/1', 'main'), isNull);
+      expect(linked(base, 'main'), isNull);
+    });
+
     test('an @ in the path, query or fragment is not a credential', () {
       expect(
         ok('https://github.com/withastro/astro/releases/tag/astro@4.0.0'),
