@@ -70,15 +70,17 @@ DownloadAction importAction(WidgetRef ref, RepoMetadata metadata) {
 
 /// Short reason why a downloaded file was not stored.
 String notSavedReason(Strings t, DownloadedFile file) => switch (file) {
-  DownloadedFile(problem: final problem?) => switch (problem) {
-    DecodeProblem.empty => t.decodeEmpty,
-    DecodeProblem.binary => t.decodeBinary,
-    DecodeProblem.lfsPointer => t.decodeLfs,
-    DecodeProblem.encoding => t.decodeEncoding,
-  },
+  DownloadedFile(problem: final problem?) => decodeProblemText(t, problem),
   DownloadedFile(error: RepoSourceException(kind: RepoErrorKind.tooLarge)) =>
     t.skipTooLarge,
   _ => t.downloadFailed,
+};
+
+String decodeProblemText(Strings t, DecodeProblem problem) => switch (problem) {
+  DecodeProblem.empty => t.decodeEmpty,
+  DecodeProblem.binary => t.decodeBinary,
+  DecodeProblem.lfsPointer => t.decodeLfs,
+  DecodeProblem.encoding => t.decodeEncoding,
 };
 
 /// Opens a saved project from a screen above the tabs. With room for two

@@ -16,6 +16,7 @@ import '../../study/application/providers.dart';
 import '../../study/ui/project_study_panel.dart';
 import 'file_picker_screen.dart';
 import 'import_flow.dart';
+import 'messages.dart';
 import '../../interview/application/providers.dart';
 import '../../changes/ui/changes_screen.dart';
 import '../../structure/ui/import_graph_screen.dart';
@@ -219,15 +220,69 @@ class _ProjectHeader extends ConsumerWidget {
   }
 }
 
-class _StudyFileTile extends ConsumerWidget {
+class _StudyFileTile extends ConsumerStatefulWidget {
   const _StudyFileTile({required this.repo, required this.file});
 
   final Repository repo;
   final StudyFileView file;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_StudyFileTile> createState() => _StudyFileTileState();
+}
+
+class _StudyFileTileState extends ConsumerState<_StudyFileTile> {
+  bool _downloading = false;
+
+  /// Text removed by the offline data limit can be downloaded again.
+  bool get _evicted {
+    final file = widget.file;
+    return file.blobSha != null && !file.available && !file.setAside;
+  }
+
+  Future<void> _downloadAgain() async {
     final t = Strings.of(context)!;
+    final messenger = ScaffoldMessenger.of(context);
+    final importer = ref.read(importerProvider);
+    final repo = widget.repo;
+    final file = widget.file;
+    final commit = repo.activeCommit;
+    if (commit == null || _downloading) return;
+    setState(() => _downloading = true);
+    try {
+      final problem = await importer.restoreFile(
+        repoId: repo.repoId,
+        repo: metadataFromRow(repo).repoRef,
+        commitSha: commit,
+        path: file.path,
+        blobSha: file.blobSha!,
+      );
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            problem == null
+                ? t.fileDownloadedAgain(file.path)
+                : t.filesSkipped(
+                    '${file.path} (${decodeProblemText(t, problem)})',
+                  ),
+          ),
+        ),
+      );
+    } on Object catch (error) {
+      if (mounted) {
+        messenger.showSnackBar(
+          SnackBar(content: Text(errorText(context, error))),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _downloading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Strings.of(context)!;
+    final repo = widget.repo;
+    final file = widget.file;
     final locale = Localizations.localeOf(context).toLanguageTag();
     final language = file.languageOverride != null
         ? languageById(file.languageOverride!)
@@ -236,31 +291,50 @@ class _StudyFileTile extends ConsumerWidget {
         ? t.fileMissingInVersion
         : file.available
         ? t.availableOffline
+        : file.setAside
+        ? t.fileSetAside
         : t.notDownloaded;
     return ListTile(
       contentPadding: EdgeInsets.zero,
       // The status is in the subtitle; the icon only shows it.
-      leading: Icon(
-        file.available ? Icons.offline_pin_outlined : Icons.cloud_off_outlined,
-      ),
+      leading: _downloading
+          ? const SizedBox.square(
+              dimension: 24,
+              child: Padding(
+                padding: EdgeInsets.all(2),
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+            )
+          : Icon(
+              file.available
+                  ? Icons.offline_pin_outlined
+                  : _evicted
+                  ? Icons.cloud_download_outlined
+                  : Icons.cloud_off_outlined,
+            ),
       title: Text(file.path),
       subtitle: Text(
         [
           languageLabel(t, language),
           if (file.size != null) formatBytes(file.size!, locale),
           status,
+          if (_evicted) t.tapToDownloadAgain,
           if (file.pinned) t.pinned,
         ].join(' • '),
       ),
-      onTap: !file.available
-          ? null
-          : () => openStudyFile(context, ref, repo, file.path),
+      onTap: file.available
+          ? () => openStudyFile(context, ref, repo, file.path)
+          : _evicted && !_downloading
+          ? _downloadAgain
+          : null,
       trailing: PopupMenuButton<String>(
         tooltip: t.moreActions,
         onSelected: (value) async {
           final library = ref.read(libraryProvider);
           final cards = ref.read(cardRepositoryProvider);
           switch (value) {
+            case 'download':
+              await _downloadAgain();
             case 'pin':
               await library.setPinned(repo.repoId, file.path, !file.pinned);
             case 'remove':
@@ -298,6 +372,12 @@ class _StudyFileTile extends ConsumerWidget {
           }
         },
         itemBuilder: (context) => [
+          if (_evicted)
+            PopupMenuItem(
+              value: 'download',
+              enabled: !_downloading,
+              child: Text(t.downloadAgain),
+            ),
           PopupMenuItem(
             value: 'pin',
             child: Text(file.pinned ? t.unpinFile : t.pinFile),

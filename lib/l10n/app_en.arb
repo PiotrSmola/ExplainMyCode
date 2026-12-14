@@ -249,6 +249,17 @@
   "fileMissingInVersion": "not in this version",
   "availableOffline": "available offline",
   "notDownloaded": "not downloaded",
+  "fileSetAside": "cannot be studied in this version",
+  "tapToDownloadAgain": "tap to download again",
+  "downloadAgain": "Download again",
+  "fileDownloadedAgain": "{path} is available offline again.",
+  "@fileDownloadedAgain": {
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
   "pinned": "pinned",
   "pinFile": "Pin (keep offline)",
   "unpinFile": "Unpin",
