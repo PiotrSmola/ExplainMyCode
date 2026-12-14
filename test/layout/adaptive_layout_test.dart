@@ -257,9 +257,12 @@ Future<void> _walk(WidgetTester tester, _Device device) async {
       skipOffstage: false,
     );
 
-    // A card flagged beside the list moves to the reported cards ...
+    // A card flagged beside the list is marked as reported there ...
     await _tapKey(tester, 'flag-card');
-    expect(tile, findsNothing);
+    expect(
+      find.byKey(ValueKey('restore-${_cardIdOf(next)}'), skipOffstage: false),
+      findsOneWidget,
+    );
     await _tapInPane(tester, 'filter-flagged');
     expect(tile, findsOneWidget);
     await check('reported cards');
