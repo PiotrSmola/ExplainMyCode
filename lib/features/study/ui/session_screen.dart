@@ -136,6 +136,9 @@ class _SessionStepState extends ConsumerState<_SessionStep> {
     final cardId = _session.currentCardId!;
     final loaded = ref.watch(loadedCardProvider(cardId));
     final total = _session.queue.length;
+    // The recording lasts as long as the card is shown, also while the
+    // panel is scrolled out of the list and rebuilt later.
+    if (_session.isInterview) ref.watch(answerRecorderProvider(_slot).notifier);
     return PopScope(
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) unawaited(_leaveCard());

@@ -59,7 +59,8 @@ class RecorderState {
 
 /// The microphone for one [AnswerSlot], held outside the widgets that show
 /// it, so that ending a take never depends on the order in which widgets
-/// are disposed.
+/// are disposed. The session keeps it while the card is shown, so a panel
+/// scrolled out of view and built again later loses nothing.
 ///
 /// Leaving the card ends a take the same way as the stop button: the
 /// microphone goes off and the answer is kept, unless it is too short to
