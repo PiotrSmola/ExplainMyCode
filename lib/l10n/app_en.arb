@@ -253,7 +253,7 @@
   "qExplainCode": "What does this fragment do? Think about inputs, result and side effects before you reveal it.",
   "qExplainConfig": "What does this block set up?",
   "qExplainText": "What is this fragment about?",
-  "qSection": "What does the section „{title}” say?",
+  "qSection": "What does the section “{title}” say?",
   "@qSection": {
     "placeholders": {
       "title": {
@@ -279,9 +279,12 @@
   "hintErrors": "Errors are handled. Which ones and how?",
   "hintThrows": "An error can be raised. In which situation?",
   "hintAsync": "Asynchronous work. What does the fragment wait for?",
-  "hintCalls": "It calls {names}. Do you know what they do?",
+  "hintCalls": "{count, plural, =1{It calls {names}. Do you know what it does?} other{It calls {names}. Do you know what they do?}}",
   "@hintCalls": {
     "placeholders": {
+      "count": {
+        "type": "int"
+      },
       "names": {
         "type": "String"
       }
@@ -568,9 +571,12 @@
   "hintValueChanged": "A value changed. What depends on it?",
   "hintErrorHandlingChanged": "Error handling changed. Which failures are handled differently now?",
   "hintReturnChanged": "A returned value changed. Who uses it?",
-  "hintCallsChanged": "New calls: {names}. What do they add?",
+  "hintCallsChanged": "{count, plural, =1{New call: {names}. What does it add?} other{New calls: {names}. What do they add?}}",
   "@hintCallsChanged": {
     "placeholders": {
+      "count": {
+        "type": "int"
+      },
       "names": {
         "type": "String"
       }

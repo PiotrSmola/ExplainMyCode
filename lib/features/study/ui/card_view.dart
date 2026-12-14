@@ -369,13 +369,16 @@ String _hintText(Strings t, Hint h) => switch (h.kind) {
   HintKind.errors => t.hintErrors,
   HintKind.throws => t.hintThrows,
   HintKind.async => t.hintAsync,
-  HintKind.calls => t.hintCalls(h.names.join(', ')),
+  HintKind.calls => t.hintCalls(h.names.length, h.names.join(', ')),
   HintKind.state => t.hintState,
   HintKind.conditionChanged => t.hintConditionChanged,
   HintKind.valueChanged => t.hintValueChanged,
   HintKind.errorHandlingChanged => t.hintErrorHandlingChanged,
   HintKind.returnChanged => t.hintReturnChanged,
-  HintKind.callsChanged => t.hintCallsChanged(h.names.join(', ')),
+  HintKind.callsChanged => t.hintCallsChanged(
+    h.names.length,
+    h.names.join(', '),
+  ),
   HintKind.removedOnly => t.hintRemovedOnly,
   HintKind.addedOnly => t.hintAddedOnly,
 };
