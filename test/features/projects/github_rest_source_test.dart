@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -45,6 +46,37 @@ class FakeTransport implements HttpTransport {
       throw const TransportException(TransportFailure.tooLarge);
     }
     return TransportResponse(reply.status, reply.headers, reply.body);
+  }
+
+  @override
+  void close() {}
+}
+
+/// Answers only after [release], and honours cancellation like the real
+/// transport.
+class SlowTransport implements HttpTransport {
+  final release = Completer<void>();
+  var calls = 0;
+  var cancelled = 0;
+
+  @override
+  Future<TransportResponse> get(
+    Uri uri,
+    Map<String, String> headers, {
+    required int maxBytes,
+    CancelToken? cancel,
+  }) async {
+    calls++;
+    await Future.any([release.future, ?cancel?.whenCancelled]);
+    if (cancel?.isCancelled ?? false) {
+      cancelled++;
+      throw const TransportException(TransportFailure.cancelled);
+    }
+    return TransportResponse(
+      200,
+      const {},
+      utf8.encode(jsonEncode(repoJson())),
+    );
   }
 
   @override
@@ -132,6 +164,59 @@ void main() {
     transport.on(base, Reply(200, repoJson()));
     await Future.wait([source.metadata(repo), source.metadata(repo)]);
     expect(transport.requests, hasLength(1));
+  });
+
+  group('a merged request', () {
+    final cancelled = throwsA(
+      isA<RepoSourceException>().having(
+        (e) => e.kind,
+        'kind',
+        RepoErrorKind.cancelled,
+      ),
+    );
+
+    test('keeps running for callers that did not cancel', () async {
+      final slow = SlowTransport();
+      final shared = GitHubRestSource(slow);
+      final first = CancelToken();
+      final a = shared.metadata(repo, cancel: first);
+      final b = shared.metadata(repo);
+      final c = shared.metadata(repo, cancel: CancelToken());
+      await Future<void>.delayed(Duration.zero);
+      expect(slow.calls, 1);
+
+      first.cancel();
+      await expectLater(a, cancelled);
+      slow.release.complete();
+      expect((await b).name, 'sample.app');
+      expect((await c).name, 'sample.app');
+      expect(slow.cancelled, 0);
+    });
+
+    test('is cancelled once every caller has cancelled', () async {
+      final slow = SlowTransport();
+      final shared = GitHubRestSource(slow);
+      final first = CancelToken();
+      final second = CancelToken();
+      final a = shared.metadata(repo, cancel: first);
+      final b = shared.metadata(repo, cancel: second);
+      await Future<void>.delayed(Duration.zero);
+
+      // The second caller's own token ends its wait at once.
+      second.cancel();
+      await expectLater(b.timeout(const Duration(seconds: 1)), cancelled);
+      expect(slow.cancelled, 0);
+      first.cancel();
+      await expectLater(a, cancelled);
+      await Future<void>.delayed(Duration.zero);
+      expect(slow.cancelled, 1);
+
+      // A later caller starts the request again.
+      final c = shared.metadata(repo);
+      slow.release.complete();
+      expect((await c).name, 'sample.app');
+      expect(slow.calls, 2);
+    });
   });
 
   test(
