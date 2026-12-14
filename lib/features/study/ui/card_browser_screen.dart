@@ -308,6 +308,7 @@ class _CardTile extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final kind = CardKind.values.byName(card.kind);
     final flagged = card.status == 'flagged';
+    final payload = CardPayload.fromJson(card.payload);
     return ListTile(
       key: ValueKey('card-tile-${card.cardId}'),
       selected: selected,
@@ -320,7 +321,11 @@ class _CardTile extends StatelessWidget {
             : cardKindLabel(t, kind),
       ),
       subtitle: Text(
-        '${t.lineRange(card.startLine, card.endLine)} • ${CardPayload.fromJson(card.payload).label}',
+        // The part a locate card asks about is its answer: the list names
+        // only the line in question, as the card does.
+        kind == CardKind.locate && payload.probeLine != null
+            ? t.lineNumber(payload.probeLine!)
+            : '${t.lineRange(card.startLine, card.endLine)} • ${payload.label}',
         maxLines: 2,
         overflow: TextOverflow.ellipsis,
       ),

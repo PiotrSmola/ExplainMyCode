@@ -45,7 +45,8 @@ bool matchesStatus(StudyCard c, CardStatusFilter status, DateTime now) =>
     };
 
 /// Cards matching [filter]. The query is compared, ignoring case, with the
-/// path, the card label and the kind name given by [kindLabel].
+/// path, the card label and the kind name given by [kindLabel]. The label
+/// of a locate card is its answer, so it is not searched.
 List<StudyCard> filterCards(
   List<StudyCard> cards,
   CardFilter filter, {
@@ -74,7 +75,7 @@ bool _matchesWords(
   final kind = CardKind.values.byName(c.kind);
   final haystack = [
     c.path,
-    CardPayload.fromJson(c.payload).label,
+    if (kind != CardKind.locate) CardPayload.fromJson(c.payload).label,
     kind.name,
     if (kindLabel != null) kindLabel(kind),
   ].join('\n').toLowerCase();

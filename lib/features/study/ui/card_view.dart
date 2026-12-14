@@ -75,7 +75,14 @@ class CardView extends ConsumerWidget {
         const SizedBox(height: 2),
         Text(
           [
-            t.lineRange(c.startLine, c.endLine),
+            // Before the reveal a locate card names only the line in
+            // question: the range of its part is the answer.
+            if (card.kind == CardKind.locate &&
+                !revealed &&
+                p.probeLine != null)
+              t.lineNumber(p.probeLine!)
+            else
+              t.lineRange(c.startLine, c.endLine),
             languageLabel(t, language),
             _recognitionLabel(t, p.recognition),
           ].join(' • '),
