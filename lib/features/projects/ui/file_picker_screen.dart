@@ -139,11 +139,32 @@ class _FilePickerScreenState extends ConsumerState<FilePickerScreen> {
         _home = slash < 0 ? '' : wanted.substring(0, slash);
         await _open(_home);
         if (!mounted) return;
-        final match = browser.classifiedFiles().where((f) => f.path == wanted);
-        setState(() {
-          _selected.clear();
-          if (match.isNotEmpty) _selected[wanted] = match.first;
-        });
+        final match = browser
+            .classifiedFiles()
+            .where((f) => f.path == wanted)
+            .firstOrNull;
+        if (match != null && match.selectable) {
+          setState(() {
+            _selected
+              ..clear()
+              ..[wanted] = match;
+          });
+        } else {
+          // The suggestions stay; the list says why the file is not chosen.
+          final t = Strings.of(context)!;
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                match == null
+                    ? t.linkedFileMissing(wanted)
+                    : t.linkedFileNotSelectable(
+                        wanted,
+                        _skipLabel(t, match.skip!),
+                      ),
+              ),
+            ),
+          );
+        }
       }
     } on Object catch (error) {
       if (mounted) setState(() => _error = error);

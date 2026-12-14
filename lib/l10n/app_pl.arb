@@ -19,6 +19,8 @@
   "linkProblemInvalid": "Adres zawiera niedozwolone znaki lub nieprawidłową nazwę.",
   "deepLinkNotice": "Link wskazuje podstronę. Repozytorium otworzy się od początku, na gałęzi domyślnej.",
   "linkedFileNotice": "Link wskazuje plik {path}. Ten plik będzie zaznaczony przy wyborze plików.",
+  "linkedFileNotSelectable": "Plik {path} nie nadaje się do nauki ({reason}), więc nie jest zaznaczony.",
+  "linkedFileMissing": "Pliku {path} nie ma w najnowszej wersji gałęzi domyślnej.",
   "loadingMetadata": "Odczyt informacji o repozytorium…",
   "defaultBranch": "Gałąź domyślna: {branch}",
   "license": "Licencja: {name}",
