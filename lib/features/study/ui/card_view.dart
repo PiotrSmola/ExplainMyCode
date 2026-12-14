@@ -175,17 +175,30 @@ class CardView extends ConsumerWidget {
                     value: i,
                     enabled: !revealed,
                     contentPadding: EdgeInsets.zero,
+                    // Parts of code are named in code, sections in prose.
                     title: Text(
                       p.choices[i],
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        fontFamily: 'monospace',
-                      ),
+                      style:
+                          languageById(p.languageId).category ==
+                              FileCategory.code
+                          ? theme.textTheme.bodyMedium?.copyWith(
+                              fontFamily: 'monospace',
+                            )
+                          : theme.textTheme.bodyMedium,
                     ),
-                    secondary: revealed && i == p.answer
+                    secondary: !revealed
+                        ? null
+                        : i == p.answer
                         ? Icon(
                             Icons.check_circle,
                             color: theme.colorScheme.primary,
                             semanticLabel: t.correctAnswer,
+                          )
+                        : i == choice
+                        ? Icon(
+                            Icons.cancel,
+                            color: theme.colorScheme.error,
+                            semanticLabel: t.wrongAnswer,
                           )
                         : null,
                   ),

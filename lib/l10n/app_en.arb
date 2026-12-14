@@ -240,6 +240,7 @@
   "hiddenLine": "hidden line",
   "hiddenCondition": "hidden condition",
   "correctAnswer": "correct answer",
+  "wrongAnswer": "your answer, wrong",
   "selfCheck": "Check your answer",
   "languageText": "Text",
   "languageIgnoreRules": "Ignore rules",

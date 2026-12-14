@@ -103,6 +103,7 @@
   "hiddenLine": "ukryta linia",
   "hiddenCondition": "ukryty warunek",
   "correctAnswer": "poprawna odpowiedź",
+  "wrongAnswer": "twoja odpowiedź, błędna",
   "selfCheck": "Sprawdź swoją odpowiedź",
   "languageText": "Tekst",
   "languageIgnoreRules": "Reguły ignorowania",
