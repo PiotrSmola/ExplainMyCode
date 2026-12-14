@@ -135,10 +135,13 @@ class ProjectScreen extends ConsumerWidget {
     );
     if (confirmed != true || !context.mounted) return;
     final navigator = Navigator.of(context);
-    final recordings = await ref
-        .read(libraryProvider)
-        .deleteProject(repo.repoId);
-    await ref.read(recordingCleanerProvider)(recordings);
+    final library = ref.read(libraryProvider);
+    final cleaner = ref.read(recordingCleanerProvider);
+    final selection = ref.read(selectedProjectProvider.notifier);
+    final recordings = await library.deleteProject(repo.repoId);
+    // A project shown beside the project list closes with it.
+    if (selection.state == repo.repoId) selection.state = null;
+    await cleaner(recordings);
     navigator.popUntil((route) => route.isFirst);
   }
 }
@@ -255,6 +258,7 @@ class _StudyFileTile extends ConsumerWidget {
         tooltip: t.moreActions,
         onSelected: (value) async {
           final library = ref.read(libraryProvider);
+          final cards = ref.read(cardRepositoryProvider);
           switch (value) {
             case 'pin':
               await library.setPinned(repo.repoId, file.path, !file.pinned);
@@ -287,7 +291,7 @@ class _StudyFileTile extends ConsumerWidget {
                 file.path,
                 chosen.isEmpty ? null : chosen,
               );
-              await ref.read(cardRepositoryProvider).syncProject(repo.repoId);
+              await cards.syncProject(repo.repoId);
           }
         },
         itemBuilder: (context) => [
@@ -318,6 +322,7 @@ Future<void> openAddFiles(
       : await library.snapshot(repo.repoId, active);
   if (!context.mounted) return;
   final metadata = metadataFromRow(repo);
+  final download = importAction(ref, metadata);
   await Navigator.of(context).push(
     MaterialPageRoute<void>(
       builder: (_) => FilePickerScreen(
@@ -330,7 +335,7 @@ Future<void> openAddFiles(
                 treeSha: snapshot.treeSha,
               ),
         alreadyDownloaded: {for (final f in files) f.path},
-        onDownload: importAction(ref, metadata),
+        onDownload: download,
         preselect: preselect,
       ),
     ),
@@ -346,6 +351,9 @@ Future<void> openStudyFile(
   int? line,
 }) async {
   final library = ref.read(libraryProvider);
+  // Read now: the screen that opened the file may close before cards are
+  // made, like a project beside the list when the window narrows.
+  final cards = ref.read(cardRepositoryProvider);
   final commit = repo.activeCommit;
   if (commit == null) return;
   final entries = await library.entries(repo.repoId, commit);
@@ -376,14 +384,12 @@ Future<void> openStudyFile(
             ),
           ),
         ],
-        onCreateCards: (start, end) => ref
-            .read(cardRepositoryProvider)
-            .addManualCards(
-              repoId: repo.repoId,
-              path: path,
-              startLine: start,
-              endLine: end,
-            ),
+        onCreateCards: (start, end) => cards.addManualCards(
+          repoId: repo.repoId,
+          path: path,
+          startLine: start,
+          endLine: end,
+        ),
       ),
     ),
   );

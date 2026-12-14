@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
+import '../../../core/layout/list_detail_layout.dart';
 import '../../../core/layout/readable_width.dart';
 import '../../../l10n/strings.dart';
 import '../../demo/sample_project.dart';
@@ -13,13 +14,35 @@ import 'messages.dart';
 import 'project_screen.dart';
 import 'repo_preview_screen.dart';
 
-class ProjectsScreen extends ConsumerWidget {
+/// The projects tab. Windows with room for two panes show the selected
+/// project beside the list; narrower ones open it on its own screen.
+class ProjectsScreen extends ConsumerStatefulWidget {
   const ProjectsScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<ProjectsScreen> createState() => _ProjectsScreenState();
+}
+
+class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
+  void _open(int repoId) {
+    if (!mounted) return;
+    ref.read(selectedProjectProvider.notifier).state = repoId;
+    if (ListDetailLayout.splits(context)) return;
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => ProjectScreen(repoId: repoId)),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final t = Strings.of(context)!;
-    return Scaffold(
+    final projects = ref.watch(projectsProvider).value ?? const [];
+    final chosen = ref.watch(selectedProjectProvider);
+    final selected = projects.any((p) => p.repository.repoId == chosen)
+        ? chosen
+        : null;
+    final split = projects.isNotEmpty && ListDetailLayout.splits(context);
+    final list = Scaffold(
       appBar: AppBar(
         title: Text(t.appTitle),
         actions: const [SettingsButton()],
@@ -30,17 +53,28 @@ class ProjectsScreen extends ConsumerWidget {
           children: [
             const AddProjectForm(),
             const SizedBox(height: 24),
-            const ProjectList(),
+            ProjectList(split: split, selectedId: selected, onOpen: _open),
             const SizedBox(height: 16),
             OutlinedButton.icon(
               key: const ValueKey('try-example'),
               icon: const Icon(Icons.school_outlined),
               label: Text(t.tryExample),
-              onPressed: () => openSampleProject(context, ref),
+              onPressed: () => openSampleProject(context, ref, open: _open),
             ),
           ],
         ),
       ),
+    );
+    return ListDetailLayout(
+      list: list,
+      detail: !split
+          ? null
+          : selected == null
+          ? DetailPlaceholder(
+              icon: Icons.folder_open_outlined,
+              message: t.selectProjectHint,
+            )
+          : ProjectScreen(key: ValueKey(selected), repoId: selected),
     );
   }
 }
@@ -152,23 +186,43 @@ class _AddProjectFormState extends State<AddProjectForm> {
 
 /// Saved projects, available without a network connection.
 class ProjectList extends ConsumerWidget {
-  const ProjectList({super.key});
+  const ProjectList({
+    super.key,
+    required this.onOpen,
+    this.split = false,
+    this.selectedId,
+  });
+
+  final ValueChanged<int> onOpen;
+
+  /// Whether projects open beside the list. Tiles then mark the open project
+  /// instead of pointing to another screen.
+  final bool split;
+
+  /// The project open beside the list, if any.
+  final int? selectedId;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = Strings.of(context)!;
+    final theme = Theme.of(context);
     final projects = ref.watch(projectsProvider).value ?? const [];
     if (projects.isEmpty) return const SizedBox.shrink();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(t.yourProjects, style: Theme.of(context).textTheme.titleLarge),
+        Text(t.yourProjects, style: theme.textTheme.titleLarge),
         const SizedBox(height: 4),
         for (final p in projects)
           Card(
             margin: const EdgeInsets.symmetric(vertical: 4),
+            color: split && p.repository.repoId == selectedId
+                ? theme.colorScheme.secondaryContainer
+                : null,
             child: ListTile(
               key: ValueKey('project-${p.repository.repoId}'),
+              selected: split && p.repository.repoId == selectedId,
+              selectedColor: theme.colorScheme.onSecondaryContainer,
               leading: Icon(
                 p.repository.builtIn
                     ? Icons.school_outlined
@@ -182,12 +236,8 @@ class ProjectList extends ConsumerWidget {
                   if (p.dueCount > 0) t.dueCount(p.dueCount),
                 ].join(' • '),
               ),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => ProjectScreen(repoId: p.repository.repoId),
-                ),
-              ),
+              trailing: split ? null : const Icon(Icons.chevron_right),
+              onTap: () => onOpen(p.repository.repoId),
             ),
           ),
       ],
@@ -195,13 +245,22 @@ class ProjectList extends ConsumerWidget {
   }
 }
 
-/// Installs the built-in example if needed and opens it.
-Future<void> openSampleProject(BuildContext context, WidgetRef ref) async {
+/// Installs the built-in example if needed and opens it with [open], or by
+/// default on its own screen.
+Future<void> openSampleProject(
+  BuildContext context,
+  WidgetRef ref, {
+  ValueChanged<int>? open,
+}) async {
   final navigator = Navigator.of(context);
   final id = await installSampleProject(
     ref.read(libraryProvider),
     ref.read(cardRepositoryProvider),
   );
+  if (open != null) {
+    open(id);
+    return;
+  }
   await navigator.push(
     MaterialPageRoute<void>(builder: (_) => ProjectScreen(repoId: id)),
   );

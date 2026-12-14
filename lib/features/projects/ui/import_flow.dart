@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/layout/list_detail_layout.dart';
 import '../../../l10n/strings.dart';
 import '../application/providers.dart';
 import '../domain/repo_models.dart';
@@ -10,15 +11,22 @@ import 'project_screen.dart';
 
 /// Download action shared by new and existing projects: stores the files and
 /// opens the project. Problems with single files are listed afterwards.
+///
+/// Providers are read right away, because the screen that started the
+/// download may be gone when it ends: a project beside the project list
+/// closes when the window becomes too narrow for two panes.
 DownloadAction importAction(WidgetRef ref, RepoMetadata metadata) {
+  final importer = ref.read(importerProvider);
+  final selection = ref.read(selectedProjectProvider.notifier);
   return (context, browser, files) async {
     final t = Strings.of(context)!;
     final messenger = ScaffoldMessenger.of(context);
-    final navigator = Navigator.of(context);
     try {
-      final result = await ref
-          .read(importerProvider)
-          .importFiles(metadata: metadata, browser: browser, files: files);
+      final result = await importer.importFiles(
+        metadata: metadata,
+        browser: browser,
+        files: files,
+      );
       final failed = result.outcome.files.where((f) => !f.ok).toList();
       final stopped = result.outcome.stoppedBy;
       if (!context.mounted) return;
@@ -35,12 +43,7 @@ DownloadAction importAction(WidgetRef ref, RepoMetadata metadata) {
         );
         return;
       }
-      navigator.pushAndRemoveUntil(
-        MaterialPageRoute<void>(
-          builder: (_) => ProjectScreen(repoId: metadata.id),
-        ),
-        (route) => route.isFirst,
-      );
+      openSavedProject(context, selection, metadata.id);
       if (notes.isNotEmpty) {
         messenger.showSnackBar(SnackBar(content: Text(notes.join('\n'))));
       }
@@ -53,15 +56,33 @@ DownloadAction importAction(WidgetRef ref, RepoMetadata metadata) {
   };
 }
 
+/// Opens a saved project from a screen above the tabs. With room for two
+/// panes it appears beside the project list; otherwise on its own screen
+/// directly above the tabs.
+void openSavedProject(
+  BuildContext context,
+  StateController<int?> selection,
+  int repoId,
+) {
+  selection.state = repoId;
+  final navigator = Navigator.of(context);
+  if (ListDetailLayout.splits(context)) {
+    navigator.popUntil((route) => route.isFirst);
+    return;
+  }
+  navigator.pushAndRemoveUntil(
+    MaterialPageRoute<void>(builder: (_) => ProjectScreen(repoId: repoId)),
+    (route) => route.isFirst,
+  );
+}
+
 /// Opens the picker for a new project on the latest commit.
 void openPickerForNew(BuildContext context, WidgetRef ref, RepoMetadata m) {
+  final download = importAction(ref, m);
   Navigator.of(context).push(
     MaterialPageRoute<void>(
-      builder: (_) => FilePickerScreen(
-        repo: m.repoRef,
-        metadata: m,
-        onDownload: importAction(ref, m),
-      ),
+      builder: (_) =>
+          FilePickerScreen(repo: m.repoRef, metadata: m, onDownload: download),
     ),
   );
 }

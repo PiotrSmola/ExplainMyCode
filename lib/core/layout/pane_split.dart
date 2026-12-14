@@ -5,10 +5,14 @@ import 'window_class.dart';
 /// Where a list-detail layout puts the boundary between its panes.
 ///
 /// Both panes are shown when the window is expanded or when a vertical fold
-/// or hinge divides it into two parts of at least [minPane] each. At such a
+/// or hinge separates it into two parts of at least [minPane] each. At such a
 /// hinge the list ends where the hinge starts and the detail begins where it
 /// ends, so no pane lies across the fold. Otherwise the list takes
 /// [listFraction] of the layout, within [minList] and [maxList].
+///
+/// A fold separates the window while the device is half open, like a book.
+/// A foldable opened flat is one continuous screen and gets the layout of
+/// any window of its width. A hinge with a width always separates.
 ///
 /// Display features are given in window coordinates, so the layout passes the
 /// distance of its own left edge from the left edge of the window, for
@@ -34,13 +38,19 @@ class PaneSplit {
   static const double maxList = 440;
   static const double listFraction = 0.4;
 
-  /// The vertical fold or hinge that leaves at least [minPane] of the window
-  /// on both sides. Cutouts and horizontal features are ignored.
+  /// The vertical fold or hinge that separates the window and leaves at
+  /// least [minPane] of it on both sides. Cutouts, horizontal features and
+  /// folds of a device opened flat are ignored.
   static Rect? hinge(Size window, List<DisplayFeature> features) {
     for (final feature in features) {
       if (feature.type == DisplayFeatureType.cutout) continue;
       final bounds = feature.bounds;
       if (bounds.height < bounds.width) continue;
+      final separates =
+          bounds.width > 0 ||
+          feature.type == DisplayFeatureType.hinge ||
+          feature.state == DisplayFeatureState.postureHalfOpened;
+      if (!separates) continue;
       if (bounds.left >= minPane && window.width - bounds.right >= minPane) {
         return bounds;
       }

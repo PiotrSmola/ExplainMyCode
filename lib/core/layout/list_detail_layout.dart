@@ -9,9 +9,12 @@ import 'pane_split.dart';
 /// [PaneSplit]. Without [detail] only the list is shown; the list keeps its
 /// state when the window grows or shrinks between the two layouts.
 ///
-/// Each pane is usually a [Scaffold] with its own app bar. Put the layout
-/// inside an outer [Scaffold] so that snack bars appear once, not in both
-/// panes.
+/// Folds are given in window coordinates, so the layout has to reach the
+/// right edge of the window, as it does beside a navigation rail.
+///
+/// Each pane is usually a [Scaffold] with its own app bar. The detail pane
+/// has its own [ScaffoldMessenger], so its snack bars appear in that pane,
+/// above its bottom bar and floating button, and not in the list as well.
 class ListDetailLayout extends StatefulWidget {
   const ListDetailLayout({super.key, required this.list, this.detail});
 
@@ -32,20 +35,6 @@ class ListDetailLayout extends StatefulWidget {
 class _ListDetailLayoutState extends State<ListDetailLayout> {
   final _listKey = GlobalKey();
 
-  /// Left edge of the layout in the window, when it is not where the layout
-  /// assumes it to be: at the right edge of the window.
-  double? _left;
-
-  void _measure() {
-    if (!mounted) return;
-    final box = context.findRenderObject();
-    if (box is! RenderBox || !box.hasSize) return;
-    final left = box.localToGlobal(Offset.zero).dx;
-    final assumed = MediaQuery.sizeOf(context).width - box.size.width;
-    final value = (left - assumed).abs() < 0.5 ? null : left;
-    if (value != _left) setState(() => _left = value);
-  }
-
   @override
   Widget build(BuildContext context) {
     final list = KeyedSubtree(key: _listKey, child: widget.list);
@@ -54,12 +43,8 @@ class _ListDetailLayoutState extends State<ListDetailLayout> {
     final window = MediaQuery.sizeOf(context);
     final features = MediaQuery.displayFeaturesOf(context);
     final hinge = PaneSplit.hinge(window, features);
-    // Hinge positions are known only in window coordinates.
-    if (hinge != null) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => _measure());
-    }
     return CustomMultiChildLayout(
-      delegate: _PaneLayout(window: window, features: features, left: _left),
+      delegate: _PaneLayout(window: window, features: features),
       children: [
         LayoutId(
           id: _Pane.list,
@@ -80,7 +65,7 @@ class _ListDetailLayoutState extends State<ListDetailLayout> {
           child: MediaQuery.removePadding(
             context: context,
             removeLeft: true,
-            child: detail,
+            child: ScaffoldMessenger(child: detail),
           ),
         ),
       ],
@@ -91,17 +76,16 @@ class _ListDetailLayoutState extends State<ListDetailLayout> {
 enum _Pane { list, divider, detail }
 
 class _PaneLayout extends MultiChildLayoutDelegate {
-  _PaneLayout({required this.window, required this.features, this.left});
+  _PaneLayout({required this.window, required this.features});
 
   final Size window;
   final List<DisplayFeature> features;
-  final double? left;
 
   @override
   void performLayout(Size size) {
     final split = PaneSplit.compute(
       width: size.width,
-      left: left ?? window.width - size.width,
+      left: window.width - size.width,
       window: window,
       features: features,
     );
@@ -136,11 +120,11 @@ class _PaneLayout extends MultiChildLayoutDelegate {
   @override
   bool shouldRelayout(_PaneLayout oldDelegate) =>
       oldDelegate.window != window ||
-      oldDelegate.left != left ||
       !listEquals(oldDelegate.features, features);
 }
 
-/// Shown in the detail pane until an item is chosen.
+/// Shown in the detail pane until an item is chosen. It brings its own
+/// background, as panes usually do with their [Scaffold].
 class DetailPlaceholder extends StatelessWidget {
   const DetailPlaceholder({
     super.key,
@@ -155,21 +139,23 @@ class DetailPlaceholder extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final color = theme.colorScheme.onSurfaceVariant;
-    return SafeArea(
-      child: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(icon, size: 48, color: color),
-              const SizedBox(height: 16),
-              Text(
-                message,
-                textAlign: TextAlign.center,
-                style: theme.textTheme.bodyLarge?.copyWith(color: color),
-              ),
-            ],
+    return Material(
+      child: SafeArea(
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, size: 48, color: color),
+                const SizedBox(height: 16),
+                Text(
+                  message,
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodyLarge?.copyWith(color: color),
+                ),
+              ],
+            ),
           ),
         ),
       ),

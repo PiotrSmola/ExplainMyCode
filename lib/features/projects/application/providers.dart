@@ -87,6 +87,10 @@ final projectProvider = StreamProvider.family<Repository?, int>(
   (ref, repoId) => ref.watch(libraryProvider).watchRepository(repoId),
 );
 
+/// The project last opened from the project list. Windows with room for two
+/// panes show it beside the list.
+final selectedProjectProvider = StateProvider<int?>((ref) => null);
+
 final studyFilesProvider = StreamProvider.family<List<StudyFileView>, int>(
   (ref, repoId) => ref.watch(libraryProvider).watchStudyFiles(repoId),
 );

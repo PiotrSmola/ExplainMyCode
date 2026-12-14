@@ -7,7 +7,6 @@ import '../application/providers.dart';
 import '../domain/repo_models.dart';
 import '../domain/repo_ref.dart';
 import 'import_flow.dart';
-import 'project_screen.dart';
 import 'messages.dart';
 
 /// Shows metadata of a repository before anything else is downloaded.
@@ -239,10 +238,10 @@ class _PreviewActions extends ConsumerWidget {
             key: const ValueKey('open-saved'),
             icon: const Icon(Icons.folder_open),
             label: Text(t.openSavedProject),
-            onPressed: () => Navigator.of(context).pushReplacement(
-              MaterialPageRoute<void>(
-                builder: (_) => ProjectScreen(repoId: metadata.id),
-              ),
+            onPressed: () => openSavedProject(
+              context,
+              ref.read(selectedProjectProvider.notifier),
+              metadata.id,
             ),
           ),
           const SizedBox(height: 8),

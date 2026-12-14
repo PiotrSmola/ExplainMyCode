@@ -201,6 +201,7 @@
   "removeFile": "Remove from study",
   "moreActions": "More actions",
   "yourProjects": "Your projects",
+  "selectProjectHint": "Choose a project from the list to see its cards and files.",
   "cardCount": "{count, plural, =0{no cards} =1{1 card} other{{count} cards}}",
   "@cardCount": {
     "placeholders": {
@@ -291,6 +292,7 @@
   "kindSection": "Documentation section",
   "allCards": "Cards",
   "noCardsYet": "No cards yet.",
+  "selectCardHint": "Choose a card from the list to preview it.",
   "showSource": "Show the source",
   "cardUnavailable": "This card's text is not available on this device.",
   "previous": "Previous",
