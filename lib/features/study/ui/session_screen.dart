@@ -124,27 +124,62 @@ Future<bool> confirmEndSession(BuildContext context) async {
 /// One study session: question, reveal, self-assessment, next card and a
 /// summary at the end. Progress is stored after every step, so the session
 /// can be resumed after closing the app.
-class SessionScreen extends ConsumerWidget {
+class SessionScreen extends ConsumerStatefulWidget {
   const SessionScreen({super.key, required this.sessionId});
 
   final String sessionId;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<SessionScreen> createState() => _SessionScreenState();
+}
+
+class _SessionScreenState extends ConsumerState<SessionScreen> {
+  /// The card shown last, kept on screen while an ended session closes.
+  Widget? _step;
+  var _closing = false;
+
+  /// A session that was ended early has nothing to sum up, so its screen
+  /// closes instead of showing an empty summary. A screen under another one
+  /// closes when it comes to the top.
+  void _close() {
+    if (_closing) return;
+    _closing = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final route = ModalRoute.of(context);
+      if (route != null && route.isCurrent) {
+        Navigator.of(context).pop();
+      } else {
+        _closing = false;
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final t = Strings.of(context)!;
-    final session = ref.watch(sessionProvider(sessionId));
-    return switch (session) {
-      AsyncData(value: final s?) when !s.finished => _SessionStep(
-        key: ValueKey('${s.id}-${s.index}'),
-        session: s,
-      ),
-      AsyncData(value: final s?) => _SummaryView(session: s),
-      AsyncData() || AsyncError() => Scaffold(
-        appBar: AppBar(),
-        body: Center(child: Text(t.cardUnavailable)),
-      ),
-      _ => const Scaffold(body: Center(child: CircularProgressIndicator())),
-    };
+    // Builds again when the screen comes to the top.
+    ModalRoute.of(context);
+    final session = ref.watch(sessionProvider(widget.sessionId));
+    switch (session) {
+      case AsyncData(value: final s?) when !s.finished:
+        return _step = _SessionStep(
+          key: ValueKey('${s.id}-${s.index}'),
+          session: s,
+        );
+      case AsyncData(value: final s?) when s.row.status == 'abandoned':
+        _close();
+        return _step ?? const Scaffold();
+      case AsyncData(value: final s?):
+        return _SummaryView(session: s);
+      case AsyncData() || AsyncError():
+        return Scaffold(
+          appBar: AppBar(),
+          body: Center(child: Text(t.cardUnavailable)),
+        );
+      default:
+        return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
   }
 }
 
@@ -323,6 +358,7 @@ class _SessionStepState extends ConsumerState<_SessionStep> {
   Future<void> _end(BuildContext context) async {
     final navigator = Navigator.of(context);
     final sessions = ref.read(sessionRepositoryProvider);
+    if (!await confirmEndSession(context) || !mounted) return;
     await _leaveCard();
     await sessions.abandon(_session.id);
     navigator.pop();

@@ -184,6 +184,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('end-session')));
     await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('confirm-end-session')));
+    await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('start-session')), findsOneWidget);
     await expectKept(tester, db, audio, path, cardId: cardId);
     await tearDownApp(tester, db);

@@ -71,9 +71,14 @@ class StudyTab extends ConsumerWidget {
                         children: [
                           TextButton(
                             key: const ValueKey('abandon-session'),
-                            onPressed: () => ref
-                                .read(sessionRepositoryProvider)
-                                .abandon(active.id),
+                            onPressed: () async {
+                              final sessions = ref.read(
+                                sessionRepositoryProvider,
+                              );
+                              if (await confirmEndSession(context)) {
+                                await sessions.abandon(active.id);
+                              }
+                            },
                             child: Text(t.endSession),
                           ),
                           FilledButton.icon(
