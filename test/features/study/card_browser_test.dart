@@ -210,6 +210,56 @@ void main() {
     await tearDownApp(tester, db);
   });
 
+  testWidgets('a short window scrolls the chips sideways and shows cards', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(852, 393);
+    addTearDown(tester.view.reset);
+    final db = memoryDatabase();
+    await pumpTestApp(
+      tester,
+      source: FakeRepoSource(
+        error: const RepoSourceException(RepoErrorKind.network),
+      ),
+      db: db,
+      clock: FixedClock(DateTime(2026, 6, 1, 18)),
+    );
+    for (final key in ['try-example', 'browse-cards']) {
+      await tester.scrollUntilVisible(
+        find.byKey(ValueKey(key)),
+        100,
+        scrollable: find
+            .byWidgetPredicate(
+              (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+            )
+            .first,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(ValueKey(key)));
+      await tester.pumpAndSettle();
+    }
+    final rows = find.byWidgetPredicate(
+      (w) => w is SingleChildScrollView && w.scrollDirection == Axis.horizontal,
+    );
+    expect(rows, findsNWidgets(2));
+    expect(
+      find.descendant(
+        of: rows.first,
+        matching: find.byKey(const ValueKey('filter-due')),
+      ),
+      findsOneWidget,
+    );
+    final tiles = find.byWidgetPredicate(
+      (w) =>
+          w.key is ValueKey<String> &&
+          (w.key! as ValueKey<String>).value.startsWith('card-tile-'),
+    );
+    expect(tester.getRect(tiles.first).bottom, lessThanOrEqualTo(393));
+    expect(tester.takeException(), isNull);
+    await tearDownApp(tester, db);
+  });
+
   testWidgets('the next button has its arrow after the label', (tester) async {
     final db = await openBrowser(tester);
     await tester.tap(find.byType(ListTile).first);
