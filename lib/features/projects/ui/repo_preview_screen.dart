@@ -43,9 +43,15 @@ class RepoPreviewScreen extends ConsumerWidget {
                   _PreviewActions(metadata: value),
                 ],
               ),
+              // A retry keeps the old error until it ends, so the panel
+              // shows it is busy instead of sending more requests.
               AsyncError(:final error) => ErrorPanel(
                 message: errorText(context, error),
-                onRetry: () => ref.invalidate(repoMetadataProvider(repo)),
+                busy: metadata.isLoading,
+                onRetry: () {
+                  if (ref.read(repoMetadataProvider(repo)).isLoading) return;
+                  ref.invalidate(repoMetadataProvider(repo));
+                },
               ),
               _ => LoadingPanel(label: t.loadingMetadata),
             },
@@ -178,10 +184,18 @@ class LoadingPanel extends StatelessWidget {
 }
 
 class ErrorPanel extends StatelessWidget {
-  const ErrorPanel({super.key, required this.message, this.onRetry});
+  const ErrorPanel({
+    super.key,
+    required this.message,
+    this.onRetry,
+    this.busy = false,
+  });
 
   final String message;
   final VoidCallback? onRetry;
+
+  /// A retry is running: the button waits with a progress indicator.
+  final bool busy;
 
   @override
   Widget build(BuildContext context) {
@@ -209,10 +223,19 @@ class ErrorPanel extends StatelessWidget {
             if (onRetry != null)
               Align(
                 alignment: Alignment.centerRight,
-                child: TextButton(
-                  onPressed: onRetry,
-                  child: Text(Strings.of(context)!.retry),
-                ),
+                child: busy
+                    ? TextButton.icon(
+                        onPressed: null,
+                        icon: const SizedBox.square(
+                          dimension: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        ),
+                        label: Text(Strings.of(context)!.retry),
+                      )
+                    : TextButton(
+                        onPressed: onRetry,
+                        child: Text(Strings.of(context)!.retry),
+                      ),
               ),
           ],
         ),
