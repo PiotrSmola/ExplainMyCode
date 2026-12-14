@@ -492,14 +492,18 @@ Future<void> openStudyFile(
         initialLine: line,
         highlight: line == null ? null : (line, line),
         actions: [
-          IconButton(
-            key: const ValueKey('show-imports'),
-            tooltip: t.dependencies,
-            icon: const Icon(Icons.account_tree_outlined),
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) =>
-                    ImportGraphScreen(repoId: repo.repoId, path: path),
+          // The viewer's own context: the screen that opened the file may
+          // be gone by now, like a project beside the list after rotation.
+          Builder(
+            builder: (viewerContext) => IconButton(
+              key: const ValueKey('show-imports'),
+              tooltip: t.dependencies,
+              icon: const Icon(Icons.account_tree_outlined),
+              onPressed: () => Navigator.of(viewerContext).push(
+                MaterialPageRoute<void>(
+                  builder: (_) =>
+                      ImportGraphScreen(repoId: repo.repoId, path: path),
+                ),
               ),
             ),
           ),
