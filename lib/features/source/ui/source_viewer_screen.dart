@@ -4,6 +4,13 @@ import '../../../app/theme.dart';
 import '../../../core/layout/readable_width.dart';
 import '../../../l10n/strings.dart';
 
+/// Turns lines [startLine]–[endLine] into cards. Returns how many cards are
+/// new and how many the lines already had.
+typedef CreateCards = Future<({int created, int existing})> Function(
+  int startLine,
+  int endLine,
+);
+
 /// Full file listing with original line numbers, built lazily so that large
 /// files stay responsive.
 class SourceViewerScreen extends StatefulWidget {
@@ -30,8 +37,8 @@ class SourceViewerScreen extends StatefulWidget {
   final List<Widget> actions;
 
   /// When set, the user can select a range of 2–30 lines and turn it into
-  /// cards. Returns the number of cards created.
-  final Future<int> Function(int startLine, int endLine)? onCreateCards;
+  /// cards.
+  final CreateCards? onCreateCards;
 
   @override
   State<SourceViewerScreen> createState() => _SourceViewerScreenState();
@@ -68,13 +75,24 @@ class _SourceViewerScreenState extends State<SourceViewerScreen> {
       messenger.showSnackBar(SnackBar(content: Text(t.selectionSize)));
       return;
     }
-    final count = await widget.onCreateCards!(start, end);
+    final (:created, :existing) = await widget.onCreateCards!(start, end);
     if (!mounted) return;
     setState(() {
       _selStart = null;
       _selEnd = null;
     });
-    messenger.showSnackBar(SnackBar(content: Text(t.cardsCreated(count))));
+    // The latest result replaces an older one at once.
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(
+            created == 0 && existing > 0
+                ? t.linesHaveCards
+                : t.cardsCreated(created),
+          ),
+        ),
+      );
   }
 
   late final ScrollController _controller;
@@ -129,6 +147,7 @@ class _SourceViewerScreenState extends State<SourceViewerScreen> {
           range != null && number >= range.$1 && number <= range.$2;
       final text = widget.lines[index];
       return GestureDetector(
+        key: ValueKey('line-$number'),
         behavior: HitTestBehavior.opaque,
         onTap: widget.onCreateCards == null ? null : () => _tapLine(number),
         child: Container(

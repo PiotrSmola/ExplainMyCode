@@ -129,19 +129,22 @@ class CardRepository {
     );
   }
 
-  /// Adds cards for a range the user selected.
-  Future<int> addManualCards({
+  /// Adds cards for a range the user selected. [created] counts the cards
+  /// that were not there before; [existing] counts cards the range already
+  /// had, which stay exactly as they were.
+  Future<({int created, int existing})> addManualCards({
     required int repoId,
     required String path,
     required int startLine,
     required int endLine,
   }) async {
+    const nothing = (created: 0, existing: 0);
     final repo = await library.repository(repoId);
     final files = await library.studyFiles(repoId);
     final file = files.where((f) => f.path == path).firstOrNull;
-    if (repo?.activeCommit == null || file?.blobSha == null) return 0;
+    if (repo?.activeCommit == null || file?.blobSha == null) return nothing;
     final text = await library.sourceText(repoId, file!.blobSha!);
-    if (text == null) return 0;
+    if (text == null) return nothing;
     final drafts = await _generate(
       _GenerationJob(
         repoId: repoId,
@@ -151,15 +154,36 @@ class CardRepository {
         manualRange: (startLine, endLine),
       ),
     );
-    final r = await _store(
-      repoId,
-      repo!.activeCommit!,
-      path,
-      file.blobSha!,
-      drafts,
-      archiveMissing: false,
-    );
-    return r.added + r.kept;
+    if (drafts.isEmpty) return nothing;
+    // Card ids follow the text, so lines that already have a card, automatic
+    // or own, produce the same id. That card keeps its content; only an
+    // archived one may come back.
+    final existingIds =
+        await (db.selectOnly(db.cards)
+              ..addColumns([db.cards.cardId])
+              ..where(
+                db.cards.repoId.equals(repoId) &
+                    db.cards.path.equals(path) &
+                    db.cards.cardId.isIn([for (final d in drafts) d.cardId]) &
+                    db.cards.status.isNotIn(['archived']),
+              ))
+            .map((row) => row.read(db.cards.cardId)!)
+            .get();
+    final fresh = [
+      for (final d in drafts)
+        if (!existingIds.contains(d.cardId)) d,
+    ];
+    if (fresh.isNotEmpty) {
+      await _store(
+        repoId,
+        repo!.activeCommit!,
+        path,
+        file.blobSha!,
+        fresh,
+        archiveMissing: false,
+      );
+    }
+    return (created: fresh.length, existing: drafts.length - fresh.length);
   }
 
   /// Adds cards for parts of studied files that differ between two stored

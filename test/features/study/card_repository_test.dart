@@ -11,6 +11,8 @@ import 'package:explain_my_code/features/study/domain/cards.dart';
 import 'package:explain_my_code/features/study/domain/fragments.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:explain_my_code/features/demo/sample_project.dart' as example;
+
 import '../../fixtures/samples.dart';
 import '../../helpers/fake_repo_source.dart';
 import '../../helpers/test_app.dart';
@@ -128,16 +130,65 @@ void main() {
   test('manual selections add cards that survive a resync', () async {
     await storeVersion(library, 'c1', {'NOTES': ('b1', plainSample)});
     await cards.syncProject(42);
-    final count = await cards.addManualCards(
+    final result = await cards.addManualCards(
       repoId: 42,
       path: 'NOTES',
       startLine: 2,
       endLine: 4,
     );
-    expect(count, greaterThan(0));
+    expect(result.created, greaterThan(0));
     final total = (await cards.watchProjectCards(42).first).length;
     await cards.syncProject(42);
     expect((await cards.watchProjectCards(42).first).length, total);
+  });
+
+  test('a selection that already has cards adds and changes nothing', () async {
+    const path = 'lib/shopping_list.dart';
+    await storeVersion(library, 'c1', {
+      path: ('b1', example.sampleFiles[path]!.trimLeft()),
+    });
+    await cards.syncProject(42);
+    Future<Map<String, (String, String)>> stored() async => {
+      for (final c in await db.select(db.cards).get())
+        c.cardId: (c.payload, c.status),
+    };
+    final before = await stored();
+
+    // Lines 7–13 hold the add method, which has automatic cards.
+    final again = await cards.addManualCards(
+      repoId: 42,
+      path: path,
+      startLine: 7,
+      endLine: 13,
+    );
+    expect(again.created, 0);
+    expect(again.existing, greaterThan(0));
+    expect(await stored(), before);
+
+    // Only an archived card for the same text comes back.
+    final target = (await db.select(db.cards).get()).firstWhere(
+      (c) => c.startLine == 7 && c.endLine == 13,
+    );
+    await cards.setStatus(target.cardId, 'archived');
+    final revived = await cards.addManualCards(
+      repoId: 42,
+      path: path,
+      startLine: 7,
+      endLine: 13,
+    );
+    expect(revived.created, 1);
+    expect(revived.existing, again.existing - 1);
+    expect((await cards.card(target.cardId))!.status, 'new');
+
+    final fresh = await cards.addManualCards(
+      repoId: 42,
+      path: path,
+      startLine: 2,
+      endLine: 5,
+    );
+    expect(fresh.created, greaterThan(0));
+    expect(fresh.existing, 0);
+    expect((await stored()).length, before.length + fresh.created);
   });
 
   group('large inputs', () {

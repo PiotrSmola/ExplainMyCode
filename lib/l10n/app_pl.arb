@@ -144,6 +144,7 @@
   "createCards": "Utwórz karty",
   "selectionSize": "Zaznacz od 2 do 30 linii.",
   "cardsCreated": "{count, plural, =0{Z tych linii nie da się utworzyć karty.} =1{Utworzono 1 kartę.} few{Utworzono {count} karty.} many{Utworzono {count} kart.} other{Utworzono {count} karty.}}",
+  "linesHaveCards": "Te linie mają już karty.",
   "chooseLanguage": "Język tego pliku",
   "detectAutomatically": "Wykryj automatycznie ({language})",
   "changeLanguage": "Zmień język",

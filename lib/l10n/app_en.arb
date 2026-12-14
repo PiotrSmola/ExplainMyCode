@@ -309,6 +309,7 @@
       }
     }
   },
+  "linesHaveCards": "These lines already have cards.",
   "chooseLanguage": "Language of this file",
   "detectAutomatically": "Detect automatically ({language})",
   "@detectAutomatically": {
