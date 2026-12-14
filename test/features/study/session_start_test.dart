@@ -224,6 +224,38 @@ void main() {
     await tearDownApp(tester, db);
   });
 
+  testWidgets('a deleted project leaves no unfinished session behind', (
+    tester,
+  ) async {
+    await openExample(tester);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    // A session of all projects, left unfinished.
+    await tester.tap(find.byKey(const ValueKey('start-session')));
+    await tester.pumpAndSettle();
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('resume-session')), findsOneWidget);
+    expect((await sessions()).single.repoId, isNull);
+
+    await tester.tap(find.byKey(const ValueKey('tab-projects')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('project--1')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('project-menu')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete project and local data'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('confirm-delete')));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('tab-study')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('resume-session')), findsNothing);
+    expect((await sessions()).single.status, 'abandoned');
+    await tearDownApp(tester, db);
+  });
+
   testWidgets('a session ended elsewhere closes its screen', (tester) async {
     await openExample(tester);
     await tester.tap(find.byKey(const ValueKey('study-project')));

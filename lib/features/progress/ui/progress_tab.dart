@@ -21,6 +21,14 @@ class ProgressTab extends ConsumerWidget {
     final now = ref.watch(nowProvider).toLocal();
     final locale = Localizations.localeOf(context).toLanguageTag();
 
+    // One line each, made smaller when the tile is too narrow, as with large
+    // text on a small phone: a word or a number is never broken, and the
+    // tiles of a row keep the same height.
+    Widget line(String text, TextStyle? style) => FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Text(text, maxLines: 1, style: style),
+    );
+
     Widget tile(String label, int value, {Key? key}) => Expanded(
       child: Card(
         key: key,
@@ -28,13 +36,9 @@ class ProgressTab extends ConsumerWidget {
           padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 8),
           child: Column(
             children: [
-              Text('$value', style: theme.textTheme.headlineMedium),
+              line('$value', theme.textTheme.headlineMedium),
               const SizedBox(height: 4),
-              Text(
-                label,
-                textAlign: TextAlign.center,
-                style: theme.textTheme.bodySmall,
-              ),
+              line(label, theme.textTheme.bodySmall),
             ],
           ),
         ),
