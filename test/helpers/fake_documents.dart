@@ -4,6 +4,9 @@ class FakeDocumentSaver implements DocumentSaver {
   FakeDocumentSaver({this.result = SaveResult.saved});
 
   SaveResult result;
+
+  /// When set, saving throws it.
+  Object? error;
   final saved = <({String fileName, String mimeType, String text})>[];
 
   /// Outcome reported once by [takeInterrupted].
@@ -16,6 +19,7 @@ class FakeDocumentSaver implements DocumentSaver {
     required String text,
   }) async {
     saved.add((fileName: fileName, mimeType: mimeType, text: text));
+    if (error case final error?) throw error;
     return result;
   }
 

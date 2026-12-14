@@ -104,6 +104,20 @@ void main() {
     expect(saver.saved.last.fileName, endsWith('.json'));
     expect(saver.saved.last.text, isNot(contains('explainmycode/example')));
 
+    // A failure is reported and the buttons work again.
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    saver.error = Exception('the picker failed');
+    await tester.tap(find.byKey(const ValueKey('export-json')));
+    await tester.pumpAndSettle();
+    expect(find.text('The file could not be saved.'), findsOneWidget);
+    expect(
+      tester
+          .widget<FilledButton>(find.byKey(const ValueKey('export-markdown')))
+          .onPressed,
+      isNotNull,
+    );
+
     await tearDownApp(tester, db);
   });
 }
