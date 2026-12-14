@@ -130,8 +130,11 @@ class _AddProjectFormState extends State<AddProjectForm> {
         setState(() => _error = null);
         Navigator.of(context).push(
           MaterialPageRoute<void>(
-            builder: (_) =>
-                RepoPreviewScreen(repo: ref, pointedInside: pointedInside),
+            builder: (_) => RepoPreviewScreen(
+              repo: ref,
+              pointedInside: pointedInside,
+              linkedBlob: result.linkedBlob,
+            ),
           ),
         );
     }

@@ -174,7 +174,7 @@ class _ProjectHeader extends ConsumerWidget {
             Text(repo.name, style: theme.textTheme.headlineSmall),
             if (repo.description case final d? when d.trim().isNotEmpty) ...[
               const SizedBox(height: 6),
-              Text(d),
+              Text(repo.builtIn ? t.exampleDescription : d),
             ],
             const SizedBox(height: 8),
             if (active != null)

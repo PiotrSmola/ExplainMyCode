@@ -51,6 +51,81 @@ void main() {
     await tearDownApp(tester, db);
   });
 
+  testWidgets('a link to a file on the default branch selects that file', (
+    tester,
+  ) async {
+    final db = memoryDatabase();
+    final fake = FakeRepoSource(
+      metadata: {sampleRepo: sampleMetadata},
+      files: {
+        'src/app.py': 'def main():\n    return 1\n' * 60,
+        'src/util.py': 'def helper():\n    return 2\n' * 40,
+        'docs/guide.md': '# Guide\n\nText\n' * 80,
+        '.env': 'TOKEN=x\n',
+      },
+    );
+    await pumpTestApp(tester, source: fake, db: db);
+
+    Future<void> choose(String link) async {
+      await tester.enterText(find.byKey(const ValueKey('repo-link')), link);
+      await tester.tap(find.byKey(const ValueKey('load')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('choose-files')));
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> backToForm() async {
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+    }
+
+    bool checked(String path) => tester
+        .widget<CheckboxListTile>(find.byKey(ValueKey('file-$path')))
+        .value!;
+
+    const blob = 'https://github.com/octo-org/sample.app/blob';
+    await tester.enterText(
+      find.byKey(const ValueKey('repo-link')),
+      '$blob/main/src/util.py#L3',
+    );
+    await tester.tap(find.byKey(const ValueKey('load')));
+    await tester.pumpAndSettle();
+    expect(
+      find.text(
+        'The link points to src/util.py. '
+        'This file is selected when you choose files.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.textContaining('subpage'), findsNothing);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    await choose('$blob/main/src/util.py#L3');
+    expect(find.text('Selected 1 of 3'), findsOneWidget);
+    expect(checked('src/util.py'), isTrue);
+    expect(checked('src/app.py'), isFalse);
+    await backToForm();
+
+    // Another branch keeps the notice and the suggestions.
+    await choose('$blob/develop/src/util.py');
+    expect(find.text('Selected 3 of 3'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.textContaining('subpage'), findsOneWidget);
+    expect(find.textContaining('src/util.py'), findsNothing);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    // A file the list never offers is not selected either.
+    await choose('$blob/main/.env');
+    expect(find.text('Selected 3 of 3'), findsOneWidget);
+    await backToForm();
+    await tearDownApp(tester, db);
+  });
+
   testWidgets('an empty repository explains what happened', (tester) async {
     final db = memoryDatabase();
     await pumpTestApp(
