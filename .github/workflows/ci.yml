@@ -42,9 +42,10 @@ jobs:
       - name: Build release APK
         run: flutter build apk --release --no-pub
 
+      # Signed with the debug key: for trying a pull request, not for release.
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: explain-my-code-apk
+          name: explain-my-code-apk-debug-key
           path: build/app/outputs/flutter-apk/app-release.apk
           retention-days: 14
