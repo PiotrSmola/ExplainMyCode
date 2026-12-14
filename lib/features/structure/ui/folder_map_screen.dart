@@ -8,6 +8,7 @@ import '../../projects/ui/project_screen.dart';
 import '../../source/domain/language.dart';
 import '../application/structure_providers.dart';
 import '../domain/folder_map.dart';
+import '../../source/ui/language_label.dart';
 
 /// Folders of the stored version with file counts, sizes and languages.
 /// Stored files open directly; others can be added to study.
@@ -125,7 +126,7 @@ class _FolderMapScreenState extends ConsumerState<FolderMapScreen> {
       title: Text(f.name),
       subtitle: Text(
         [
-          language.label,
+          languageLabel(t, language),
           if (f.size != null) formatBytes(f.size!, locale),
           if (available) status,
         ].join(' • '),

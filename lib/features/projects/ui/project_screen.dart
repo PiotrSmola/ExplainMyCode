@@ -20,6 +20,7 @@ import '../../interview/application/providers.dart';
 import '../../changes/ui/changes_screen.dart';
 import '../../structure/ui/import_graph_screen.dart';
 import '../../structure/ui/folder_map_screen.dart';
+import '../../source/ui/language_label.dart';
 
 class ProjectScreen extends ConsumerWidget {
   const ProjectScreen({super.key, required this.repoId});
@@ -245,7 +246,7 @@ class _StudyFileTile extends ConsumerWidget {
       title: Text(file.path),
       subtitle: Text(
         [
-          language.label,
+          languageLabel(t, language),
           if (file.size != null) formatBytes(file.size!, locale),
           status,
           if (file.pinned) t.pinned,
@@ -274,13 +275,15 @@ class _StudyFileTile extends ConsumerWidget {
                     SimpleDialogOption(
                       onPressed: () => Navigator.pop(context, ''),
                       child: Text(
-                        t.detectAutomatically(detectLanguage(file.path).label),
+                        t.detectAutomatically(
+                          languageLabel(t, detectLanguage(file.path)),
+                        ),
                       ),
                     ),
                     for (final l in languages)
                       SimpleDialogOption(
                         onPressed: () => Navigator.pop(context, l.id),
-                        child: Text(l.label),
+                        child: Text(languageLabel(t, l)),
                       ),
                   ],
                 ),

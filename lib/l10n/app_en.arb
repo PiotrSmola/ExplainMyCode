@@ -241,6 +241,8 @@
   "hiddenCondition": "hidden condition",
   "correctAnswer": "correct answer",
   "selfCheck": "Check your answer",
+  "languageText": "Text",
+  "languageIgnoreRules": "Ignore rules",
   "compareYourAnswer": "Compare it with your own explanation and grade yourself honestly.",
   "openOnGitHub": "Open this version on GitHub",
   "cannotOpenLink": "The link could not be opened.",

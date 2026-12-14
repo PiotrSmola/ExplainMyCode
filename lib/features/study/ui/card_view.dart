@@ -10,6 +10,7 @@ import '../../source/ui/code_view.dart';
 import '../data/card_repository.dart';
 import '../domain/cards.dart';
 import '../domain/fragments.dart';
+import '../../source/ui/language_label.dart';
 
 /// Placeholder for hidden text. Its length does not depend on the answer.
 const hiddenMark = '▒▒▒▒▒▒▒▒';
@@ -70,7 +71,7 @@ class CardView extends ConsumerWidget {
         Text(
           [
             t.lineRange(c.startLine, c.endLine),
-            language.label,
+            languageLabel(t, language),
             _recognitionLabel(t, p.recognition),
           ].join(' • '),
           style: theme.textTheme.bodySmall,

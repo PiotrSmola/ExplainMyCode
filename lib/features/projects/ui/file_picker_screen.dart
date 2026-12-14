@@ -14,6 +14,7 @@ import '../domain/repo_models.dart';
 import '../domain/repo_ref.dart';
 import 'messages.dart';
 import 'repo_preview_screen.dart';
+import '../../source/ui/language_label.dart';
 
 /// How many files are downloaded in one go at the start.
 const maxFilesPerDownload = 3;
@@ -334,7 +335,7 @@ class _FilePickerScreenState extends ConsumerState<FilePickerScreen> {
     final locale = Localizations.localeOf(context).toLanguageTag();
     final stored = widget.alreadyDownloaded.contains(f.path);
     final details = [
-      f.language.label,
+      languageLabel(t, f.language),
       if (f.entry.size != null) formatBytes(f.size, locale),
       if (f.skip != null) _skipLabel(t, f.skip!),
       if (stored) t.alreadyStored,
