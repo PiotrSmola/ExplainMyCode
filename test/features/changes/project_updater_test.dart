@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:explain_my_code/core/cancel.dart';
 import 'package:explain_my_code/core/clock.dart';
@@ -10,6 +12,7 @@ import 'package:explain_my_code/features/projects/data/repo_source.dart';
 import 'package:explain_my_code/features/projects/domain/repo_models.dart';
 import 'package:explain_my_code/features/projects/domain/repo_ref.dart';
 import 'package:explain_my_code/features/study/data/card_repository.dart';
+import 'package:explain_my_code/features/study/data/session_repository.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../fixtures/samples.dart';
@@ -251,6 +254,61 @@ void main() {
     expect(r.unstudyableFiles, 0);
     expect((await library.repository(42))!.activeCommit, 'a' * 40);
     expect(await cardsOf('app.py'), hasLength(before.length));
+  });
+
+  group('an unfinished session', () {
+    late SessionRepository sessions;
+
+    setUp(() => sessions = SessionRepository(db, clock: clock));
+
+    /// Stores a session as if it was started before the update.
+    Future<String> startWith(List<String> queue) async {
+      await db
+          .into(db.sessions)
+          .insert(
+            SessionsCompanion.insert(
+              sessionId: 's1',
+              repoId: const Value(42),
+              mode: 'study',
+              queue: jsonEncode(queue),
+              status: 'active',
+              startedAtUtc: clock.now(),
+            ),
+          );
+      return 's1';
+    }
+
+    const rewritten = 'def other():\n    return 1\n';
+
+    test('loses the cards the update archived', () async {
+      final app = [for (final c in await cardsOf('app.py')) c.cardId];
+      final readme = [for (final c in await cardsOf('README.md')) c.cardId];
+      final id = await startWith([app[0], readme[0], app[1], readme[1]]);
+      expect(await sessions.answer(id, 0, Outcome.good), isTrue);
+
+      newVersion({'app.py': rewritten, 'README.md': markdownSample});
+      expect((await updater.update(42)).state, UpdateState.updated);
+
+      final session = (await sessions.session(id))!;
+      expect(session.row.status, 'active');
+      expect(session.queue, [app[0], readme[0], readme[1]]);
+      expect(session.currentCardId, readme[0]);
+    });
+
+    test('with nothing left is abandoned', () async {
+      final app = [for (final c in await cardsOf('app.py')) c.cardId];
+      final id = await startWith(app.take(3).toList());
+
+      newVersion({'app.py': rewritten, 'README.md': markdownSample});
+      expect((await updater.update(42)).state, UpdateState.updated);
+
+      expect((await sessions.session(id))!.row.status, 'abandoned');
+      expect(await sessions.watchActive().first, isNull);
+      // Even if it is answered, an archived card stays archived.
+      expect(await sessions.answer(id, 0, Outcome.good), isFalse);
+      final card = (await cards.card(app[0]))!;
+      expect(card.status, 'archived');
+    });
   });
 
   test('metadata errors are passed on', () async {

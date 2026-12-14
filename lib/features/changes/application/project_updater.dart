@@ -6,6 +6,7 @@ import '../../projects/data/repo_source.dart';
 import '../../projects/domain/repo_ref.dart';
 import '../../source/domain/file_filter.dart';
 import '../../study/data/card_repository.dart';
+import '../../study/data/session_repository.dart';
 
 enum UpdateState {
   /// The stored version is the newest one.
@@ -64,11 +65,18 @@ class UpdateResult {
 /// only when each of them is stored or can no longer be studied, so a
 /// session never mixes versions.
 class ProjectUpdater {
-  ProjectUpdater(this._source, this._library, this._cards);
+  ProjectUpdater(
+    this._source,
+    this._library,
+    this._cards, {
+    SessionRepository? sessions,
+  }) : _sessions =
+           sessions ?? SessionRepository(_library.db, clock: _library.clock);
 
   final RepoSource _source;
   final LibraryRepository _library;
   final CardRepository _cards;
+  final SessionRepository _sessions;
 
   Future<UpdateResult> update(int repoId, {CancelToken? cancel}) async {
     final repo = await _library.repository(repoId);
@@ -192,6 +200,8 @@ class ProjectUpdater {
     final changeCards = from == null
         ? 0
         : await _cards.addChangeCards(repoId, from, head.commitSha);
+    // A session started before the update must not show archived cards.
+    await _sessions.dropUnstudyableCards();
     return UpdateResult(
       UpdateState.updated,
       fromCommit: from,
